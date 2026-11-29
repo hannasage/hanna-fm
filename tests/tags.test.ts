@@ -140,6 +140,49 @@ describe("privileges", () => {
   });
 });
 
+describe("the service role", () => {
+  it("can write all three tables, through the database role and through the HTTP door with the service key", async () => {
+    await rolledBack(async () => {
+      const artist = await addItem("artist");
+      await db.query("set local role service_role");
+      const tag = await db.query<{ id: string }>("insert into public.tags (name) values ('synthetic rock') returning id");
+      const tagId = Number(tag.rows[0]!.id);
+      await db.query(
+        "insert into public.artist_tags (artist_id, tag_id, source, vote_count) values ($1, $2, 'musicbrainz', 3)",
+        [artist, tagId],
+      );
+      await db.query(
+        `insert into public.artist_tag_fetches (artist_id, source, outcome, fetched_at, last_attempt_at)
+         values ($1, 'musicbrainz', 'ok', now(), now())`,
+        [artist],
+      );
+      await db.query("update public.artist_tags set vote_count = 4 where artist_id = $1", [artist]);
+      expect((await db.query("select count(*)::int as n from public.artist_tags")).rows[0]).toEqual({ n: 1 });
+      await db.query("delete from public.artist_tag_fetches where artist_id = $1", [artist]);
+      await db.query("delete from public.artist_tags where artist_id = $1", [artist]);
+      await db.query("delete from public.tags where id = $1", [tagId]);
+    });
+  });
+
+  it("writes and reads a tag over HTTP with the service key, and cleans up", async () => {
+    const headers = {
+      apikey: env.serviceRoleKey,
+      Authorization: `Bearer ${env.serviceRoleKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    };
+    const url = `${env.apiUrl}/rest/v1/tags`;
+    const made = await fetch(url, { method: "POST", headers, body: JSON.stringify({ name: "synthetic http tag" }) });
+    expect(made.status).toBe(201);
+    const [row] = (await made.json()) as { id: number; name: string }[];
+    expect(row?.name).toBe("synthetic http tag");
+    const read = await fetch(`${url}?id=eq.${row!.id}&select=name`, { headers });
+    expect(await read.json()).toEqual([{ name: "synthetic http tag" }]);
+    const removed = await fetch(`${url}?id=eq.${row!.id}`, { method: "DELETE", headers });
+    expect(removed.status).toBe(200);
+  });
+});
+
 describe.each([
   ["anon key", () => env.anonKey],
   ["publishable key", () => env.publishableKey ?? ""],
@@ -192,6 +235,20 @@ describe("tags", () => {
     ["a name with two spaces in a row", "synthetic  rock"],
     ["a name over 100 characters", "x".repeat(101)],
   ])("refuses %s", async (_label, name) => {
+    await rolledBack(async () => {
+      expect((await attempt("insert into public.tags (name) values ($1)", [name])).code).toBe(CHECK);
+    });
+  });
+
+  it.each([
+    ["a tab at the start", "\tsynthetic rock"],
+    ["a new line at the end", "synthetic rock\n"],
+    ["a no-break space at the start", " synthetic rock"],
+    ["a no-break space at the end", "synthetic rock "],
+    ["a tab inside", "synthetic\trock"],
+    ["a no-break space inside", "synthetic rock"],
+    ["an ideographic space inside", "synthetic　rock"],
+  ])("refuses %s, because the ingest tool turns every kind of white space into one plain space", async (_label, name) => {
     await rolledBack(async () => {
       expect((await attempt("insert into public.tags (name) values ($1)", [name])).code).toBe(CHECK);
     });
@@ -322,6 +379,26 @@ describe("artist_tag_fetches", () => {
       expect(
         (await attempt(
           `insert into public.artist_tag_fetches (artist_id, source, outcome, last_attempt_at) values ($1, 'musicbrainz', 'failed', now())`,
+          [artist],
+        )).code,
+      ).toBe(CHECK);
+    });
+  });
+
+  it("refuses a good fetch that holds failures, and a failed one that holds none", async () => {
+    await rolledBack(async () => {
+      const artist = await addItem("artist");
+      expect(
+        (await attempt(
+          `insert into public.artist_tag_fetches (artist_id, source, outcome, fetched_at, failures, last_attempt_at)
+           values ($1, 'musicbrainz', 'ok', now(), 2, now())`,
+          [artist],
+        )).code,
+      ).toBe(CHECK);
+      expect(
+        (await attempt(
+          `insert into public.artist_tag_fetches (artist_id, source, outcome, failure_kind, failures, last_attempt_at)
+           values ($1, 'musicbrainz', 'failed', 'timeout', 0, now())`,
           [artist],
         )).code,
       ).toBe(CHECK);

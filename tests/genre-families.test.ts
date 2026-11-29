@@ -137,10 +137,35 @@ describe("validateGenreFamilies", () => {
   });
 });
 
+describe("the shared validation cases", () => {
+  // The same file is in hanna-fm-ingest, whose own check runs the same cases. Keep the two copies identical.
+  const { cases } = JSON.parse(readFileSync(join(process.cwd(), "tests", "fixtures", "family-validation-cases.fixture.json"), "utf8")) as {
+    cases: { name: string; valid: boolean; value: unknown }[];
+  };
+
+  it("has valid and invalid cases", () => {
+    expect(cases.filter((each) => each.valid).length).toBeGreaterThan(5);
+    expect(cases.filter((each) => !each.valid).length).toBeGreaterThan(30);
+  });
+
+  it.each(cases.map((each) => [each.name, each] as const))("%s", (_name, each) => {
+    const problems = validateGenreFamilies(each.value);
+    if (each.valid) expect(problems).toEqual([]);
+    else expect(problems.length).toBeGreaterThan(0);
+  });
+});
+
 describe("normalizeTagName", () => {
   it("lowercases, trims and collapses spaces, as the ingest side does", () => {
     expect(normalizeTagName("  Synthetic   Indie  ROCK ")).toBe("synthetic indie rock");
     expect(normalizeTagName("synthetic\trock\n")).toBe("synthetic rock");
+  });
+
+  it("makes composed and decomposed accents one name, and drops NUL characters and lone surrogates", () => {
+    expect(normalizeTagName("cafe\u0301")).toBe("caf\u00e9");
+    expect(normalizeTagName("ro\u0000ck")).toBe("rock");
+    expect(normalizeTagName("ro\ud800ck")).toBe("rock");
+    expect(normalizeTagName("\ud83c\udfb8 rock")).toBe("\ud83c\udfb8 rock");
   });
 });
 
