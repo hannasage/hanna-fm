@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testEnv } from "./support/env";
@@ -454,6 +456,109 @@ describe("artist_tag_fetches", () => {
       await db.query(ok, [artist]);
       await db.query("delete from public.items where id = $1", [artist]);
       expect((await db.query("select count(*)::int as n from public.artist_tag_fetches")).rows[0]).toEqual({ n: 0 });
+    });
+  });
+});
+
+describe("the hardening migration on a database that already holds untidy rows", () => {
+  const sql = readFileSync(join(process.cwd(), "supabase", "migrations", "20261124010000_tags_hardening.sql"), "utf8");
+
+  /** Puts the tags table back as the first migration left it, so rows the new check refuses can be seeded. */
+  async function seedUntidy(names: string[]): Promise<Map<string, number>> {
+    await db.query("alter table public.tags drop constraint tags_name_check");
+    await db.query(
+      `alter table public.tags add constraint tags_name_check check (
+         length(name) between 1 and 100 and name = btrim(name) and position('  ' in name) = 0)`,
+    );
+    const ids = new Map<string, number>();
+    for (const name of names) {
+      const row = await db.query<{ id: string }>("insert into public.tags (name) values ($1) returning id", [name]);
+      ids.set(name, Number(row.rows[0]!.id));
+    }
+    return ids;
+  }
+
+  const names = async (): Promise<string[]> => (await db.query<{ name: string }>("select name from public.tags order by name")).rows.map((row) => row.name);
+
+  it("trims the ends and turns inner white space into one space, so the new check can be added", async () => {
+    await rolledBack(async () => {
+      await seedUntidy(["rock\t", "\u00a0jazz", "a\u3000b", "c\nd", "fine"]);
+      await db.query(sql);
+      expect(await names()).toEqual(["a b", "c d", "fine", "jazz", "rock"]);
+    });
+  });
+
+  it("merges a row into the one that holds the trimmed name, with its artist links, and keeps the survivor's own link", async () => {
+    await rolledBack(async () => {
+      const ids = await seedUntidy(["jazz", "\u00a0jazz", "x\n", "x\t"]);
+      const first = await addItem("artist");
+      const second = await addItem("artist");
+      const link = "insert into public.artist_tags (artist_id, tag_id, source, vote_count) values ($1, $2, 'musicbrainz', $3)";
+      await db.query(link, [first, ids.get("jazz"), 5]);
+      await db.query(link, [first, ids.get("\u00a0jazz"), 9]);
+      await db.query(link, [second, ids.get("\u00a0jazz"), 2]);
+      await db.query(link, [second, ids.get("x\t"), 4]);
+
+      await db.query(sql);
+
+      expect(await names()).toEqual(["jazz", "x"]);
+      const rows = await db.query(
+        "select a.artist_id, t.name, a.vote_count from public.artist_tags a join public.tags t on t.id = a.tag_id order by a.artist_id, t.name",
+      );
+      expect(rows.rows).toEqual([
+        { artist_id: String(first), name: "jazz", vote_count: 5 },
+        { artist_id: String(second), name: "jazz", vote_count: 2 },
+        { artist_id: String(second), name: "x", vote_count: 4 },
+      ].map((row) => ({ ...row, artist_id: row.artist_id })));
+    });
+  });
+
+  it("deletes a tag that is nothing but white space, with its links", async () => {
+    await rolledBack(async () => {
+      const ids = await seedUntidy(["\t", "ok"]);
+      const artist = await addItem("artist");
+      await db.query("insert into public.artist_tags (artist_id, tag_id, source, vote_count) values ($1, $2, 'musicbrainz', 1)", [artist, ids.get("\t")]);
+      await db.query(sql);
+      expect(await names()).toEqual(["ok"]);
+      expect((await db.query("select count(*)::int as n from public.artist_tags")).rows[0]).toEqual({ n: 0 });
+    });
+  });
+
+  it("leaves the database holding the new check, which then refuses an untidy name", async () => {
+    await rolledBack(async () => {
+      await seedUntidy(["rock\t"]);
+      await db.query(sql);
+      expect((await attempt("insert into public.tags (name) values ('a\tb')")).code).toBe(CHECK);
+    });
+  });
+
+  it("corrects fetch records that break the new rule", async () => {
+    await rolledBack(async () => {
+      const artist = await addItem("artist");
+      const other = await addItem("artist");
+      // The check as the first migration left it.
+      await db.query("alter table public.artist_tag_fetches drop constraint artist_tag_fetches_check");
+      await db.query(
+        `alter table public.artist_tag_fetches add constraint artist_tag_fetches_check check (
+           (outcome = 'ok' and fetched_at is not null and failure_kind is null)
+           or (outcome = 'failed' and failure_kind is not null))`,
+      );
+      await db.query(
+        `insert into public.artist_tag_fetches (artist_id, source, outcome, fetched_at, failures, last_attempt_at)
+         values ($1, 'musicbrainz', 'ok', now(), 3, now())`,
+        [artist],
+      );
+      await db.query(
+        `insert into public.artist_tag_fetches (artist_id, source, outcome, failure_kind, failures, last_attempt_at)
+         values ($1, 'musicbrainz', 'failed', 'timeout', 0, now())`,
+        [other],
+      );
+      await db.query(sql);
+      const rows = await db.query("select artist_id, outcome, failures from public.artist_tag_fetches order by artist_id");
+      expect(rows.rows).toEqual([
+        { artist_id: String(artist), outcome: "ok", failures: 0 },
+        { artist_id: String(other), outcome: "failed", failures: 1 },
+      ]);
     });
   });
 });
