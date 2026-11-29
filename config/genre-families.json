@@ -1,0 +1,199 @@
+{
+  "families": [
+    {
+      "slug": "family-01",
+      "name": "Family 01",
+      "color": "#c24747",
+      "tags": [
+        "afrobeat",
+        "fado",
+        "flamenco",
+        "highlife",
+        "celtic",
+        "world music"
+      ]
+    },
+    {
+      "slug": "family-02",
+      "name": "Family 02",
+      "color": "#47c26b",
+      "tags": [
+        "alternative rock",
+        "garage rock",
+        "indie rock",
+        "shoegaze",
+        "post-punk",
+        "rock"
+      ]
+    },
+    {
+      "slug": "family-03",
+      "name": "Family 03",
+      "color": "#8f47c2",
+      "tags": [
+        "ambient",
+        "drum and bass",
+        "house",
+        "techno",
+        "electronic",
+        "trance"
+      ]
+    },
+    {
+      "slug": "family-04",
+      "name": "Family 04",
+      "color": "#c2b347",
+      "tags": [
+        "americana",
+        "bluegrass",
+        "folk rock",
+        "singer-songwriter",
+        "country",
+        "folk"
+      ]
+    },
+    {
+      "slug": "family-05",
+      "name": "Family 05",
+      "color": "#47adc2",
+      "tags": [
+        "anime",
+        "film score",
+        "orchestral",
+        "video game music",
+        "musical",
+        "soundtrack"
+      ]
+    },
+    {
+      "slug": "family-06",
+      "name": "Family 06",
+      "color": "#c2478a",
+      "tags": [
+        "baroque",
+        "chamber music",
+        "opera",
+        "romantic era",
+        "classical",
+        "symphony"
+      ]
+    },
+    {
+      "slug": "family-07",
+      "name": "Family 07",
+      "color": "#66c247",
+      "tags": [
+        "bebop",
+        "big band",
+        "cool jazz",
+        "hard bop",
+        "jazz",
+        "jazz fusion"
+      ]
+    },
+    {
+      "slug": "family-08",
+      "name": "Family 08",
+      "color": "#4d47c2",
+      "tags": [
+        "black metal",
+        "doom metal",
+        "heavy metal",
+        "thrash metal",
+        "death metal",
+        "metal"
+      ]
+    },
+    {
+      "slug": "family-09",
+      "name": "Family 09",
+      "color": "#c27047",
+      "tags": [
+        "blues rock",
+        "chicago blues",
+        "delta blues",
+        "jump blues",
+        "blues",
+        "electric blues"
+      ]
+    },
+    {
+      "slug": "family-10",
+      "name": "Family 10",
+      "color": "#47c294",
+      "tags": [
+        "boom bap",
+        "east coast hip hop",
+        "rap",
+        "trap",
+        "conscious hip hop",
+        "hip hop"
+      ]
+    },
+    {
+      "slug": "family-11",
+      "name": "Family 11",
+      "color": "#b847c2",
+      "tags": [
+        "bossa nova",
+        "reggaeton",
+        "salsa",
+        "tango",
+        "cumbia",
+        "latin"
+      ]
+    },
+    {
+      "slug": "family-12",
+      "name": "Family 12",
+      "color": "#a8c247",
+      "tags": [
+        "crust punk",
+        "hardcore",
+        "pop punk",
+        "ska punk",
+        "emo",
+        "punk"
+      ]
+    },
+    {
+      "slug": "family-13",
+      "name": "Family 13",
+      "color": "#4784c2",
+      "tags": [
+        "dance-pop",
+        "k-pop",
+        "synth-pop",
+        "teen pop",
+        "electropop",
+        "pop"
+      ]
+    },
+    {
+      "slug": "family-14",
+      "name": "Family 14",
+      "color": "#c24761",
+      "tags": [
+        "dancehall",
+        "dub",
+        "rocksteady",
+        "ska",
+        "reggae",
+        "roots reggae"
+      ]
+    },
+    {
+      "slug": "family-15",
+      "name": "Family 15",
+      "color": "#47c252",
+      "tags": [
+        "funk",
+        "gospel",
+        "motown",
+        "r&b",
+        "neo soul",
+        "soul"
+      ]
+    }
+  ]
+}

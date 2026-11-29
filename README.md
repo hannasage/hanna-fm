@@ -19,6 +19,18 @@ Status: in development.
 
 `fixtures/fake-export/` holds a fake export file in the assumed Spotify format. Its keys are unverified guesses and its data is fake.
 
+## Genre families
+
+`config/genre-families.json` groups genre and style tags into families for the map: a `slug`, a `name`, a `color` and a list of `tags` for each. The owner edits it by hand. There is no admin screen yet. A tag sits in one family only, and each tag name is written the way the database stores it: lower case, with no space at either end and single spaces inside.
+
+`npm run config:check` checks the file and lists every problem: a repeated slug, a color that is not hex (`#rgb` or `#rrggbb`), a tag in two families, a tag name that is not normalized, and a key it does not know. The tests run the same check. The checker is `src/lib/genre-families.ts`.
+
+The file in the repository is a draft with placeholder names and colors, built from invented seed data. The ingest repository writes a new draft from the real tags with its `propose-families` command. Copy the parts you want into this file, then rename and recolor.
+
+## Tags in the database
+
+Three tables hold tags: `tags` (one row per normalized name), `artist_tags` (an artist, a tag, where it came from, its vote count) and `artist_tag_fetches` (when each artist was last fetched, and whether it worked). All three have forced row-level security and no grant for the browser. The ingest repository writes them with the service role key. The source column allows `musicbrainz` and `lastfm`, so adding Last.fm needs no migration.
+
 ## Make your own
 
 Fork it, change it, and run it for yourself, for noncommercial purposes. You will need your own:
