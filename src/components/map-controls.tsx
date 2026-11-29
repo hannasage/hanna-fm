@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type MouseEvent } from "react";
-import { draftIsLive, markSent, moveDraft, type Draft } from "../lib/map-draft";
+import { draftIsLive, markSent, moveDraft, needsRequest, type Draft } from "../lib/map-draft";
 import { monthHref, monthIndex, monthLabel, stepTarget } from "../lib/map-months";
 import styles from "./map-controls.module.css";
 
@@ -27,6 +27,8 @@ export function MapControls({ months, month, rotation }: Props) {
   const [pending, startTransition] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // The draft as the timer needs it: the state of the moment the hand rested, not of the render that set the timer.
+  const draftNow = useRef<Draft | null>(null);
 
   useEffect(
     () => () => {
@@ -35,9 +37,10 @@ export function MapControls({ months, month, rotation }: Props) {
     [],
   );
 
-  // The draft ends only when the month on screen is the one it aimed at, or came from somewhere else. An earlier request that lands first leaves it alone.
-  if (draft && !draftIsLive(months, draft, month)) setDraft(null);
-  const live = draft && draftIsLive(months, draft, month) ? draft : null;
+  // The draft ends when the month on screen is the one it aimed at and nothing is on its way, or came from somewhere else.
+  // An earlier request that lands first leaves it alone.
+  const live = draft && draftIsLive(months, draft, month, pending) ? draft : null;
+  if (draft && !live) setDraft(null);
 
   const current = Math.max(0, monthIndex(months, month));
   const shown = live ? live.index : current;
@@ -47,12 +50,17 @@ export function MapControls({ months, month, rotation }: Props) {
   const next = stepTarget(months, month, 1);
 
   const move = (index: number) => {
-    setDraft((before) => moveDraft(before, month, index));
+    const next = moveDraft(live, month, index);
+    draftNow.current = next;
+    setDraft(next);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const target = months[index];
-      if (!target || target === month) return;
-      setDraft((before) => (before ? markSent(before, target) : before));
+      if (!target || !needsRequest(draftNow.current, month, target)) return;
+      if (draftNow.current) {
+        draftNow.current = markSent(draftNow.current, target);
+        setDraft(draftNow.current);
+      }
       startTransition(() => router.replace(monthHref(months, target), { scroll: false }));
     }, COMMIT_DELAY_MS);
   };
@@ -64,6 +72,7 @@ export function MapControls({ months, month, rotation }: Props) {
       return;
     }
     if (timer.current) clearTimeout(timer.current);
+    draftNow.current = null;
     setDraft(null);
   };
 

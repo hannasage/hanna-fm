@@ -123,7 +123,7 @@ describe("stepTarget", () => {
     expect(stepTarget(MONTHS, "2026-02", -1)).toEqual({ href: "/?month=2026-01", disabled: false });
   });
 
-  it("is disabled at the first and the last month, and points at the month it is on", () => {
+  it("is disabled at the first and the last month, and points at the month it is on, so a copy of the link opens that month", () => {
     expect(stepTarget(MONTHS, "2026-01", -1)).toEqual({ href: "/?month=2026-01", disabled: true });
     expect(stepTarget(MONTHS, "2026-04", 1)).toEqual({ href: "/", disabled: true });
   });

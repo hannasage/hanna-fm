@@ -39,6 +39,12 @@ function Scene({ nodes, edges, familyColors, selectedKey, members, profile, them
   const invalidate = useThree((state) => state.invalidate);
   const capacity = profile.maxNodes;
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  // A new month is a new set of dots. The pointer has not moved over any of them, so the tip goes.
+  const [hoverNodes, setHoverNodes] = useState(nodes);
+  if (hoverNodes !== nodes) {
+    setHoverNodes(nodes);
+    setHoveredKey(null);
+  }
 
   const anyVisible = useMemo(() => selectedKey !== null && nodes.some((node) => members.has(node.key)), [nodes, members, selectedKey]);
   const edgeBase = anyVisible ? 0.2 : 0.5;

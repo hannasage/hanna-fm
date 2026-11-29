@@ -22,9 +22,22 @@ export function markSent(draft: Draft, month: string): Draft {
   return draft.sent.includes(month) ? draft : { ...draft, sent: [...draft.sent, month] };
 }
 
-/** True while the thumb should show the draft rather than the month on screen. */
-export function draftIsLive(months: readonly string[], draft: Draft, month: string): boolean {
+/**
+ * True while the thumb should show the draft rather than the month on screen.
+ * `navigating` is true while a month request is still on its way. If the thumb has come back to the month on screen after
+ * a request was sent, that request would land later and move the page, so the draft holds until the last request lands.
+ */
+export function draftIsLive(months: readonly string[], draft: Draft, month: string, navigating: boolean): boolean {
   const aim = months[draft.index];
-  if (aim === undefined || aim === month) return false;
+  if (aim === undefined) return false;
+  if (aim === month) return navigating && draft.sent.length > 0;
   return month === draft.base || draft.sent.includes(month);
+}
+
+/**
+ * Whether the slider must ask the server for `target`. It must when `target` is not the month on screen, and also when it is
+ * but an earlier request was sent: that request is on its way and would otherwise land last.
+ */
+export function needsRequest(draft: Draft | null, month: string, target: string): boolean {
+  return target !== month || (draft?.sent.length ?? 0) > 0;
 }

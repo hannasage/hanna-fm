@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Family } from "../lib/map-families";
 import { buildListModel, describeEntry, memberKeys } from "../lib/map-list";
+import { focusPlan } from "../lib/map-focus";
 import { monthLabel } from "../lib/map-months";
 import { capNodes, renderProfile } from "../lib/map-scene";
 import type { MapMonth } from "../lib/map-types";
@@ -61,7 +62,10 @@ export function MapView({ data, families, notice }: Props) {
   const rotating = drawn && profile.autoRotate && rotationOn;
   const label = monthLabel(data.month);
 
+  // The latest choice, for the stable handlers below. A choice of the dot that is already chosen redraws nothing.
+  const activeRef = useRef<string | null>(null);
   useEffect(() => {
+    activeRef.current = activeKey;
     if (focusPanel.current) {
       focusPanel.current = false;
       headingRef.current?.focus();
@@ -71,7 +75,10 @@ export function MapView({ data, families, notice }: Props) {
   // `fromPanel` is true when focus must follow the choice to the panel: the control used is about to be replaced (the panel's own),
   // or it is a row of the list, which stands in for the map and gives a keyboard user no other sign that anything changed.
   const choose = useCallback((key: string, fromPanel = false) => {
-    focusPanel.current = fromPanel;
+    const plan = focusPlan(fromPanel, key, activeRef.current);
+    // "after" waits for the redraw. "now" is the same dot again: nothing redraws, so a waiting flag would go stale and steal focus later.
+    focusPanel.current = plan === "after";
+    if (plan === "now") headingRef.current?.focus();
     setSelected(key);
   }, []);
   const choosePanel = useCallback((key: string) => choose(key, true), [choose]);
