@@ -1,0 +1,63 @@
+/*
+ * One row you can choose: a name on the left, minutes on the right. The panel and the list both use it.
+ * The chosen row is a block of ink, the same sign as the current tab on the Charts page, so it is never told apart by color alone.
+ */
+.row {
+  composes: hover from "./shared.module.css";
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:focus-visible {
+  outline-offset: -3px;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.minutes {
+  flex: none;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Doubled class: the hover wash is composed from another file and has a longer selector, and the chosen block must win over it. */
+.row.row[aria-current="true"],
+.row.row[aria-current="true"]:hover {
+  background-color: var(--ink);
+  color: var(--bg);
+}
+
+.row[aria-current="true"] .minutes {
+  color: inherit;
+}
+
+/* The ring is drawn in the page color on the block of ink, as on the current tab. */
+.row[aria-current="true"]:focus-visible {
+  outline-color: var(--bg);
+}
+
+@media (forced-colors: active) {
+  .row[aria-current="true"] {
+    border-left: 4px solid Highlight;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.25em;
+  }
+}

@@ -1,0 +1,45 @@
+/* Inside the scene: the canvas, the family names and the name of the dot under the pointer. */
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * One finger moving up or down scrolls the page, so the map never traps a phone. Sideways drags and two-finger moves reach the map.
+ * Three.js writes `touch-action: none` on the canvas itself, so this rule must beat an inline style.
+ */
+.canvas canvas {
+  touch-action: pan-y !important;
+}
+
+/* The page color around the letters keeps a name legible where it crosses a dot. */
+.label {
+  display: block;
+  transform: translateY(-1.25rem);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 6px var(--bg);
+  white-space: nowrap;
+}
+
+.tip {
+  display: block;
+  transform: translateY(-1.75rem);
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.tipMinutes {
+  color: var(--muted);
+}

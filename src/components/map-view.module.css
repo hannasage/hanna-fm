@@ -1,0 +1,162 @@
+/* The map page below the lede: the legend, the stage and the layout around it. */
+
+.sr {
+  composes: sr from "./shared.module.css";
+}
+
+.notice {
+  margin-top: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--signal);
+  color: var(--ink);
+  font-size: 0.9375rem;
+}
+
+/* Choose a family. Each is a button with a swatch, so the color is never alone: the name sits beside it. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendButton {
+  composes: control hover from "./shared.module.css";
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.legendButton::before {
+  content: "";
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  background: var(--swatch, var(--faint));
+  /* Paper keeps the square when a person prints with background graphics off. */
+  print-color-adjust: exact;
+}
+
+/* The chosen family is an inverted block with a signal edge, like the current tab on the Charts page. */
+.legendButton[aria-pressed="true"] {
+  border-bottom-color: var(--signal);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.legendButton[aria-pressed="true"]:focus-visible {
+  outline-color: var(--bg);
+  outline-offset: -4px;
+}
+
+.layout {
+  --stage-h: clamp(22rem, 60dvh, 26rem);
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.stageColumn {
+  min-width: 0;
+}
+
+/* Isolated, so the z-index of a label inside the scene never reaches the rest of the page. */
+.stage {
+  position: relative;
+  isolation: isolate;
+  height: var(--stage-h);
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  background: var(--wash);
+}
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  max-width: none;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+
+.cap,
+.fallbackNote {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.fallbackNote {
+  margin-top: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--rule);
+}
+
+@media (min-width: 48rem) {
+  .layout {
+    --stage-h: clamp(26rem, 62dvh, 34rem);
+  }
+}
+
+/* Wide screens: the stage on the left and the panel on the right, as tall as the stage. */
+@media (min-width: 64rem) {
+  .layout {
+    --stage-h: clamp(30rem, 66dvh, 38rem);
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    align-items: start;
+  }
+
+  .layout > :last-child {
+    height: var(--stage-h);
+  }
+}
+
+/* No scene: the legend and the note, then the list with the panel beside it. */
+.solo {
+  margin-top: 1rem;
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.listLayout {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.listLayout > details {
+  margin-top: 0;
+}
+
+@media (min-width: 64rem) {
+  .listLayout {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    align-items: start;
+  }
+
+  .listLayout > :last-child {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100dvh - 2rem);
+  }
+}

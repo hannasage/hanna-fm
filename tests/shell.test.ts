@@ -12,22 +12,24 @@ describe("the shell over HTTP", () => {
     expect(art).toContain('aria-hidden="true"');
   });
 
-  it("lists the five sections, with a link on Charts only", async () => {
+  it("lists the five sections, with a link on Map and Charts only, in that order", async () => {
     const html = await (await fetch(`${base()}/`)).text();
     const nav = /<nav[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "";
     for (const label of ["Map", "Charts", "Shelf", "Match", "Listen"]) expect(nav).toContain(label);
     const hrefs = [...nav.matchAll(/<a[^>]*href="([^"]*)"/g)].map((m) => m[1]);
-    expect(hrefs).toEqual(["/charts"]);
-      });
+    expect(hrefs).toEqual(["/", "/charts"]);
+  });
 
-  it("marks Charts as the current page at /charts and nothing on the home page", async () => {
+  it("marks Charts as the current page at /charts, and Map at the home page", async () => {
     const onCharts = await (await fetch(`${base()}/charts`)).text();
     const chartsNav = /<nav[^>]*>([\s\S]*?)<\/nav>/.exec(onCharts)?.[1] ?? "";
     expect(chartsNav).toMatch(/<a[^>]*aria-current="page"[^>]*>Charts<\/a>/);
+    expect(chartsNav.match(/aria-current/g)).toHaveLength(1);
 
     const onHome = await (await fetch(`${base()}/`)).text();
     const homeNav = /<nav[^>]*>([\s\S]*?)<\/nav>/.exec(onHome)?.[1] ?? "";
-    expect(homeNav).not.toContain("aria-current");
+    expect(homeNav).toMatch(/<a[^>]*aria-current="page"[^>]*>Map<\/a>/);
+    expect(homeNav.match(/aria-current/g)).toHaveLength(1);
   });
 
   it("keeps the unfinished sections out of the tab order", async () => {
@@ -35,8 +37,8 @@ describe("the shell over HTTP", () => {
     const nav = /<nav[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "";
     expect(nav).not.toContain("tabindex");
     // Each stub reads as one phrase: the name, a comma, then the status.
-    expect(nav).toContain("Map<span");
-    expect(nav.match(/, coming soon/g)).toHaveLength(4);
+    expect(nav).toContain("Shelf<span");
+    expect(nav.match(/, coming soon/g)).toHaveLength(3);
   });
 
   it("points the skip link at the main landmark of every page", async () => {
@@ -61,9 +63,11 @@ describe("the shell over HTTP", () => {
     expect(html).not.toContain("Charts coming next");
   });
 
-  it("keeps the home page", async () => {
+  it("serves the map at the home page, not the placeholder", async () => {
     const res = await fetch(`${base()}/`);
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("In development");
+    const html = await res.text();
+    expect(html).toMatch(/<h1[^>]*>Map<\/h1>/);
+    expect(html).not.toContain("In development");
   });
 });
