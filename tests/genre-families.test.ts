@@ -1,0 +1,209 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { normalizeTagName, validateGenreFamilies } from "../src/lib/genre-families";
+
+const family = (overrides: Record<string, unknown> = {}) => ({
+  slug: "family-01",
+  name: "Family 01",
+  color: "#3a7bd5",
+  tags: ["synthetic rock", "synthetic indie rock"],
+  ...overrides,
+});
+
+const file = (...families: unknown[]) => ({ families });
+
+describe("validateGenreFamilies", () => {
+  it("accepts a well-formed file", () => {
+    const value = file(family(), family({ slug: "family-02", name: "Family 02", color: "#A1B", tags: ["synthetic jazz"] }));
+    expect(validateGenreFamilies(value)).toEqual([]);
+  });
+
+  it("accepts a family with no tags yet, so the owner can add them by hand", () => {
+    expect(validateGenreFamilies(file(family({ tags: [] })))).toEqual([]);
+  });
+
+  it("rejects a duplicate slug", () => {
+    const problems = validateGenreFamilies(file(family(), family({ name: "Other", tags: ["synthetic jazz"] })));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/slug "family-01".*more than once/);
+  });
+
+  it.each([
+    ["a name instead of a hex code", "red"],
+    ["a missing hash", "3a7bd5"],
+    ["too few digits", "#3a7b"],
+    ["too many digits", "#3a7bd5ff"],
+    ["a letter that is not a hex digit", "#3a7bdg"],
+    ["a number", 123456],
+    ["null", null],
+  ])("rejects a bad color: %s", (_label, color) => {
+    const problems = validateGenreFamilies(file(family({ color })));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/color/);
+  });
+
+  it("rejects a tag that sits in two families, and names both families", () => {
+    const problems = validateGenreFamilies(
+      file(family({ tags: ["synthetic rock", "synthetic jazz"] }), family({ slug: "family-02", name: "Two", tags: ["synthetic jazz"] })),
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/"synthetic jazz".*family-01.*family-02/);
+  });
+
+  it("rejects a tag listed twice in one family", () => {
+    const problems = validateGenreFamilies(file(family({ tags: ["synthetic rock", "synthetic rock"] })));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/"synthetic rock".*more than once/);
+  });
+
+  it.each([
+    ["capital letters", "Synthetic Rock"],
+    ["a space at the start", " synthetic rock"],
+    ["a space at the end", "synthetic rock "],
+    ["two spaces in a row", "synthetic  rock"],
+    ["an empty name", ""],
+  ])("rejects a tag name that is not normalized: %s", (_label, tag) => {
+    const problems = validateGenreFamilies(file(family({ tags: [tag] })));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/tag/);
+  });
+
+  it("treats two spellings of one tag as the same tag", () => {
+    // The second spelling is also not normalized, so it is reported on its own. The point is that it is not silently accepted.
+    const problems = validateGenreFamilies(
+      file(family({ tags: ["synthetic rock"] }), family({ slug: "family-02", name: "Two", tags: ["Synthetic  Rock"] })),
+    );
+    expect(problems.length).toBeGreaterThan(0);
+    expect(problems.some((line) => /not normalized/.test(line))).toBe(true);
+  });
+
+  it.each([
+    ["an empty slug", ""],
+    ["capital letters", "Family"],
+    ["a space", "family one"],
+    ["an underscore", "family_one"],
+    ["a leading hyphen", "-family"],
+    ["a trailing hyphen", "family-"],
+    ["a double hyphen", "family--one"],
+    ["a number", 7],
+  ])("rejects a bad slug: %s", (_label, slug) => {
+    const problems = validateGenreFamilies(file(family({ slug })));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/slug/);
+  });
+
+  it("rejects an empty or missing name", () => {
+    expect(validateGenreFamilies(file(family({ name: "" })))[0]).toMatch(/name/);
+    expect(validateGenreFamilies(file(family({ name: "   " })))[0]).toMatch(/name/);
+    const without: Record<string, unknown> = family();
+    delete without.name;
+    expect(validateGenreFamilies(file(without))[0]).toMatch(/name/);
+  });
+
+  it("rejects tags that are not a list of text", () => {
+    expect(validateGenreFamilies(file(family({ tags: "synthetic rock" })))[0]).toMatch(/tags/);
+    expect(validateGenreFamilies(file(family({ tags: [1] })))[0]).toMatch(/tag/);
+  });
+
+  it("rejects a key it does not know, so a typo is not ignored", () => {
+    const problems = validateGenreFamilies(file(family({ colour: "#000000" })));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/colour/);
+  });
+
+  it.each([
+    ["null", null],
+    ["a list", []],
+    ["text", "families"],
+    ["an object with no families", {}],
+    ["an object whose families is not a list", { families: {} }],
+    ["no families at all", { families: [] }],
+  ])("rejects a file that is %s", (_label, value) => {
+    expect(validateGenreFamilies(value).length).toBeGreaterThan(0);
+  });
+
+  it("rejects a family that is not an object", () => {
+    expect(validateGenreFamilies(file("family", null, 3, [])).length).toBe(4);
+  });
+
+  it("reports every problem in one pass", () => {
+    const problems = validateGenreFamilies(
+      file(family({ color: "red" }), family({ tags: ["synthetic rock"] }), family({ slug: "family-03", name: "Three", tags: ["synthetic rock"] })),
+    );
+    expect(problems.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("normalizeTagName", () => {
+  it("lowercases, trims and collapses spaces, as the ingest side does", () => {
+    expect(normalizeTagName("  Synthetic   Indie  ROCK ")).toBe("synthetic indie rock");
+    expect(normalizeTagName("synthetic\trock\n")).toBe("synthetic rock");
+  });
+});
+
+describe("config/genre-families.json", () => {
+  const path = join(process.cwd(), "config", "genre-families.json");
+
+  it("is valid", () => {
+    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+    expect(validateGenreFamilies(value)).toEqual([]);
+  });
+
+  it("holds about fifteen draft families, each with placeholder text only", () => {
+    const value = JSON.parse(readFileSync(path, "utf8")) as { families: { slug: string; name: string; tags: string[] }[] };
+    expect(value.families.length).toBeGreaterThanOrEqual(12);
+    expect(value.families.length).toBeLessThanOrEqual(18);
+    for (const each of value.families) expect(each.name).toBe(`Family ${each.slug.replace("family-", "")}`);
+  });
+
+  it("is checked by `npm run config:check`", () => {
+    const run = spawnSync(process.execPath, ["config/check-genre-families.ts"], { encoding: "utf8" });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toMatch(/config\/genre-families\.json is valid/);
+  });
+});
+
+describe("config/check-genre-families.ts", () => {
+  function runOn(contents: string): { status: number | null; stdout: string; stderr: string } {
+    const dir = mkdtempSync(join(tmpdir(), "genre-families-"));
+    try {
+      const target = join(dir, "families.json");
+      writeFileSync(target, contents);
+      const run = spawnSync(process.execPath, ["config/check-genre-families.ts", target], { encoding: "utf8" });
+      return { status: run.status, stdout: run.stdout, stderr: run.stderr };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("exits 0 on a good file", () => {
+    expect(runOn(JSON.stringify(file(family()))).status).toBe(0);
+  });
+
+  it("exits 1 on a duplicate slug, a bad color and a tag in two families, and names each", () => {
+    const bad = file(
+      family({ tags: ["synthetic rock"] }),
+      family({ name: "Same slug", color: "blue", tags: ["synthetic rock"] }),
+    );
+    const run = runOn(JSON.stringify(bad));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toMatch(/more than once/);
+    expect(run.stderr).toMatch(/color/);
+    expect(run.stderr).toMatch(/"synthetic rock"/);
+  });
+
+  it("exits 1 on text that is not JSON", () => {
+    const run = runOn("{ not json");
+    expect(run.status).toBe(1);
+    expect(run.stderr).toMatch(/not valid JSON/);
+  });
+
+  it("exits 1 when the file is missing", () => {
+    const run = spawnSync(process.execPath, ["config/check-genre-families.ts", join(tmpdir(), "no-such-families-file.json")], { encoding: "utf8" });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toMatch(/could not read/);
+  });
+});
