@@ -6,10 +6,20 @@
  * The file is an object with one key, `families`: a list. Each family has:
  *   slug   a short id in lower case with single hyphens, such as `family-01`. Unique.
  *   name   the label people see. Not empty.
- *   color  a hex color: `#rgb` or `#rrggbb`.
+ *   color  a hex color: `#rgb` or `#rrggbb`. When the page backgrounds are given, it also reaches MIN_CONTRAST (3:1) against
+ *          the light page and against the dark page, and is at least MIN_COLOR_DISTANCE from every other family's color.
  *   tags   a list of tag names. Each is stored normalized (see `normalizeTagName`), is at most 100 characters,
  *          and sits in one family only.
  */
+
+import { colorDistance, contrastRatio, parseHexColor } from "./color.ts";
+import type { PageBackgrounds } from "./page-backgrounds.ts";
+
+/** The least contrast a family color must have against each page background: 3:1, the WCAG 2 figure for graphics. */
+export const MIN_CONTRAST = 3;
+
+/** The least distance between two family colors (CIE76, see `colorDistance`): under it, two colors are easy to mistake for each other. */
+export const MIN_COLOR_DISTANCE = 15;
 
 /** The most characters a tag name may hold. The database refuses a longer one. */
 export const TAG_MAX_LENGTH = 100;
@@ -41,8 +51,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * Returns what is wrong with a parsed file, one line each. An empty list means the file is valid.
  * It checks the whole file and reports every problem, so the owner fixes them in one pass.
+ *
+ * `backgrounds` are the two page backgrounds, read from the site's stylesheet (`readPageBackgrounds`). With them, a color
+ * under MIN_CONTRAST on either page is a problem: the line names the family, the color, the ratio, and the theme. Without
+ * them, contrast is not checked, and neither is how far apart the family colors are (MIN_COLOR_DISTANCE, CIE76, for each pair). A background that is not a hex color throws.
  */
-export function validateGenreFamilies(value: unknown): string[] {
+export function validateGenreFamilies(value: unknown, backgrounds?: PageBackgrounds): string[] {
+  if (backgrounds !== undefined) {
+    parseHexColor(backgrounds.light);
+    parseHexColor(backgrounds.dark);
+  }
   if (!isRecord(value)) return ["The file must be an object with a `families` list."];
   const { families } = value;
   if (!Array.isArray(families)) return ["The file must hold a `families` list."];
@@ -50,6 +68,8 @@ export function validateGenreFamilies(value: unknown): string[] {
 
   const problems: string[] = [];
   const slugs = new Map<string, number>();
+  /** The colors seen so far, with the name each family goes by in a message. */
+  const seenColors: { who: string; color: string }[] = [];
   /** The first family that holds each tag, by normalized name: its position in the list and its label. */
   const owners = new Map<string, { index: number; label: string }>();
 
@@ -73,6 +93,27 @@ export function validateGenreFamilies(value: unknown): string[] {
     }
     if (typeof name !== "string" || name.trim() === "") problems.push(`${label}: name must be text that is not empty.`);
     if (typeof color !== "string" || !HEX_COLOR.test(color)) problems.push(`${label}: color must be a hex color such as #3a7bd5.`);
+    else if (backgrounds !== undefined) {
+      const who = typeof slug === "string" ? slug : where;
+      for (const other of seenColors) {
+        const apart = colorDistance(color, other.color);
+        if (apart < MIN_COLOR_DISTANCE) {
+          problems.push(
+            `${other.who} (${other.color}) and ${who} (${color}) are ${(Math.floor(apart * 10) / 10).toFixed(1)} apart, and ${MIN_COLOR_DISTANCE} is the least that keeps two colors easy to tell apart.`,
+          );
+        }
+      }
+      seenColors.push({ who, color });
+      for (const theme of ["light", "dark"] as const) {
+        const ratio = contrastRatio(color, backgrounds[theme]);
+        // Rounded down, so a color just under the line never shows as "3.00:1".
+        if (ratio < MIN_CONTRAST) {
+          problems.push(
+            `${label}: color ${color} has a contrast of ${(Math.floor(ratio * 100) / 100).toFixed(2)}:1 against the ${theme} page background ${backgrounds[theme]}, and ${MIN_CONTRAST}:1 is needed.`,
+          );
+        }
+      }
+    }
 
     if (!Array.isArray(tags)) {
       problems.push(`${label}: tags must be a list.`);

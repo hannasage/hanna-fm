@@ -3,7 +3,7 @@
     {
       "slug": "family-01",
       "name": "Family 01",
-      "color": "#c24747",
+      "color": "#77771c",
       "tags": [
         "afrobeat",
         "fado",
@@ -16,7 +16,7 @@
     {
       "slug": "family-02",
       "name": "Family 02",
-      "color": "#47c26b",
+      "color": "#8f29f4",
       "tags": [
         "alternative rock",
         "garage rock",
@@ -29,7 +29,7 @@
     {
       "slug": "family-03",
       "name": "Family 03",
-      "color": "#8f47c2",
+      "color": "#f32457",
       "tags": [
         "ambient",
         "drum and bass",
@@ -42,7 +42,7 @@
     {
       "slug": "family-04",
       "name": "Family 04",
-      "color": "#c2b347",
+      "color": "#296bad",
       "tags": [
         "americana",
         "bluegrass",
@@ -55,7 +55,7 @@
     {
       "slug": "family-05",
       "name": "Family 05",
-      "color": "#47adc2",
+      "color": "#ea0cb2",
       "tags": [
         "anime",
         "film score",
@@ -68,7 +68,7 @@
     {
       "slug": "family-06",
       "name": "Family 06",
-      "color": "#c2478a",
+      "color": "#b9628d",
       "tags": [
         "baroque",
         "chamber music",
@@ -81,7 +81,7 @@
     {
       "slug": "family-07",
       "name": "Family 07",
-      "color": "#66c247",
+      "color": "#08906e",
       "tags": [
         "bebop",
         "big band",
@@ -94,7 +94,7 @@
     {
       "slug": "family-08",
       "name": "Family 08",
-      "color": "#4d47c2",
+      "color": "#089308",
       "tags": [
         "black metal",
         "doom metal",
@@ -107,7 +107,7 @@
     {
       "slug": "family-09",
       "name": "Family 09",
-      "color": "#c27047",
+      "color": "#3767f4",
       "tags": [
         "blues rock",
         "chicago blues",
@@ -120,7 +120,7 @@
     {
       "slug": "family-10",
       "name": "Family 10",
-      "color": "#47c294",
+      "color": "#8b5fb7",
       "tags": [
         "boom bap",
         "east coast hip hop",
@@ -133,7 +133,7 @@
     {
       "slug": "family-11",
       "name": "Family 11",
-      "color": "#b847c2",
+      "color": "#46879c",
       "tags": [
         "bossa nova",
         "reggaeton",
@@ -146,7 +146,7 @@
     {
       "slug": "family-12",
       "name": "Family 12",
-      "color": "#a8c247",
+      "color": "#ad3fd2",
       "tags": [
         "crust punk",
         "hardcore",
@@ -159,7 +159,7 @@
     {
       "slug": "family-13",
       "name": "Family 13",
-      "color": "#4784c2",
+      "color": "#cb0b6b",
       "tags": [
         "dance-pop",
         "k-pop",
@@ -172,7 +172,7 @@
     {
       "slug": "family-14",
       "name": "Family 14",
-      "color": "#c24761",
+      "color": "#528d3f",
       "tags": [
         "dancehall",
         "dub",
@@ -185,7 +185,7 @@
     {
       "slug": "family-15",
       "name": "Family 15",
-      "color": "#47c252",
+      "color": "#0d7eee",
       "tags": [
         "funk",
         "gospel",

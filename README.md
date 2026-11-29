@@ -23,7 +23,7 @@ Status: in development.
 
 `config/genre-families.json` groups genre and style tags into families for the map: a `slug`, a `name`, a `color` and a list of `tags` for each. The owner edits it by hand. There is no admin screen yet. A tag sits in one family only, and each tag name is written the way the database stores it: lower case, with no space at either end and single spaces inside.
 
-`npm run config:check` checks the file and lists every problem: a repeated slug, a color that is not hex (`#rgb` or `#rrggbb`), a tag in two families, a tag name that is not normalized, and a key it does not know. The tests run the same check. The checker is `src/lib/genre-families.ts`.
+`npm run config:check` checks the file and lists every problem: a repeated slug, a color that is not hex (`#rgb` or `#rrggbb`), a tag in two families, a tag name that is not normalized, a key it does not know, and a color under 3:1 contrast (WCAG 2) against the light or the dark page background, and any two family colors under 15 apart (CIE76, a distance in CIELAB). The two backgrounds are read from `src/app/globals.css` (`--bg`), so they are written once. The error names the family, the color, the ratio and the page. The tests run the same check. The checker is `src/lib/genre-families.ts`.
 
 The file in the repository is a draft with placeholder names and colors, built from invented seed data. The ingest repository writes a new draft from the real tags with its `propose-families` command. Copy the parts you want into this file, then rename and recolor.
 
