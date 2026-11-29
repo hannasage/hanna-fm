@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// `server-only` throws outside a server build. Tests run in Node, so stub it.
+vi.mock("server-only", () => ({}));
+
 import { getMapMonth } from "../src/lib/map-data";
 import { loadTopTracks } from "../src/lib/map-actions";
 

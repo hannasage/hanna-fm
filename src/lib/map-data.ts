@@ -1,6 +1,8 @@
+import "server-only";
 import { FIXTURE_FAMILY_FILE } from "./map-families-fixture";
 import { parseFamilies, type Family } from "./map-families";
-import { fixtureMonth, fixtureTopTracks, UnknownMonthError } from "./map-fixture";
+import { UnknownMonthError } from "./map-errors";
+import { fixtureMonth, fixtureTopTracks } from "./map-fixture";
 import type { MapMonth, TopTrack } from "./map-types";
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Family } from "../lib/map-families";
 import { buildListModel, describeEntry, memberKeys } from "../lib/map-list";
 import { monthLabel } from "../lib/map-months";
@@ -10,7 +10,7 @@ import type { MapMonth } from "../lib/map-types";
 import { MapBoundary } from "./map-boundary";
 import { MapControls } from "./map-controls";
 import { MapList } from "./map-list";
-import { PHONE_QUERY, REDUCED_MOTION_QUERY, useMediaQuery, useWebgl } from "./map-media";
+import { PHONE_QUERY, REDUCED_MOTION_QUERY, retryWebgl, useMediaQuery, useWebgl } from "./map-media";
 import { MapPanel } from "./map-panel";
 import styles from "./map-view.module.css";
 
@@ -68,15 +68,46 @@ export function MapView({ data, families, notice }: Props) {
     }
   }, [activeKey]);
 
-  // `fromPanel` is true when the control that was used lives in the panel and is about to be replaced, so focus must not be lost.
-  const choose = (key: string, fromPanel = false) => {
+  // `fromPanel` is true when focus must follow the choice to the panel: the control used is about to be replaced (the panel's own),
+  // or it is a row of the list, which stands in for the map and gives a keyboard user no other sign that anything changed.
+  const choose = useCallback((key: string, fromPanel = false) => {
     focusPanel.current = fromPanel;
     setSelected(key);
-  };
-  const clear = () => {
+  }, []);
+  const choosePanel = useCallback((key: string) => choose(key, true), [choose]);
+  const chooseMap = useCallback((key: string) => choose(key), [choose]);
+  const chooseList = useCallback((key: string) => choose(key, noScene), [choose, noScene]);
+  const clear = useCallback(() => {
     focusPanel.current = true;
     setSelected(null);
-  };
+  }, []);
+  const failScene = useCallback(() => setCanvasFailed(true), []);
+  const interact = useCallback(() => setRotationOn(false), []);
+  const toggleRotation = useCallback(() => setRotationOn((on) => !on), []);
+  const tryAgain = useCallback(() => {
+    setCanvasFailed(false);
+    retryWebgl();
+  }, []);
+
+  const legend = (
+    <ul className={styles.legend} aria-label="Genre families">
+      {model.families.map((family) => (
+        <li key={family.key}>
+          <button
+            type="button"
+            className={styles.legendButton}
+            style={family.color ? ({ "--swatch": family.color } as CSSProperties) : undefined}
+            aria-pressed={activeKey === family.key}
+            onClick={() => (activeKey === family.key ? setSelected(null) : choose(family.key))}
+          >
+            {family.name}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  const panel = <MapPanel entry={entry} monthLabel={label} headingRef={headingRef} onSelect={choosePanel} onClear={clear} />;
+  const list = <MapList model={model} monthLabel={label} selectedKey={activeKey} onSelect={chooseList} open={noScene} />;
 
   return (
     <>
@@ -89,75 +120,72 @@ export function MapView({ data, families, notice }: Props) {
       <MapControls
         months={data.months}
         month={data.month}
-        rotation={drawn && profile.autoRotate ? { on: rotationOn, toggle: () => setRotationOn((on) => !on) } : null}
+        rotation={drawn && profile.autoRotate ? { on: rotationOn, toggle: toggleRotation } : null}
       />
 
-      <div className={styles.layout}>
-        <div className={styles.stageColumn}>
-          {noScene ? (
-            <p className={styles.fallbackNote}>
-              This browser cannot draw the 3D map. The list below holds the same families, genres and artists, with minutes.
-            </p>
-          ) : (
-            <>
-              <p className={styles.sr}>The 3D map is drawn for the eyes. The legend, the details panel and the list below hold the same data.</p>
-              <div className={styles.stage} aria-hidden="true" data-map-stage={drawn ? "scene" : "waiting"}>
-                {drawn ? (
-                  <MapBoundary fallback={() => null} onError={() => setCanvasFailed(true)}>
-                    <MapCanvas
-                      nodes={capped.nodes}
-                      edges={capped.edges}
-                      familyColors={familyColors}
-                      selectedKey={activeKey}
-                      members={members}
-                      profile={profile}
-                      rotating={rotating}
-                      onSelect={(key) => choose(key)}
-                      onInteract={() => setRotationOn(false)}
-                      onFail={() => setCanvasFailed(true)}
-                    />
-                  </MapBoundary>
-                ) : (
-                  <>
-                    <StagePlaceholder />
-                    <noscript>
-                      <style>{`.${styles.placeholder}{display:none}`}</style>
-                    </noscript>
-                  </>
-                )}
-              </div>
-              {drawn && capped.dropped > 0 ? (
-                <p className={styles.cap}>
-                  Showing the {capped.nodes.length} dots with the most minutes, out of {data.nodes.length}. The list holds them all.
-                </p>
-              ) : null}
-            </>
-          )}
-          <ul className={styles.legend} aria-label="Genre families">
-            {model.families.map((family) => (
-              <li key={family.key}>
-                <button
-                  type="button"
-                  className={styles.legendButton}
-                  style={family.color ? ({ "--swatch": family.color } as CSSProperties) : undefined}
-                  aria-pressed={activeKey === family.key}
-                  onClick={() => (activeKey === family.key ? setSelected(null) : choose(family.key))}
-                >
-                  {family.name}
-                </button>
-              </li>
-            ))}
-          </ul>
+      {noScene ? (
+        <div className={styles.solo}>
+          <p className={styles.fallbackNote}>
+            This browser cannot draw the 3D map. The list below holds the same families, genres and artists, with minutes.{" "}
+            <button type="button" className={styles.retry} onClick={tryAgain}>
+              Try the 3D map again
+            </button>
+          </p>
+          {legend}
         </div>
-
-        <MapPanel entry={entry} monthLabel={label} headingRef={headingRef} onSelect={(key) => choose(key, true)} onClear={clear} />
-      </div>
+      ) : (
+        <div className={styles.layout}>
+          <div className={styles.stageColumn}>
+            <p className={styles.sr}>The 3D map is drawn for the eyes. The legend, the details panel and the list below hold the same data.</p>
+            <div className={styles.stage} aria-hidden="true" data-map-stage={drawn ? "scene" : "waiting"}>
+              {drawn ? (
+                <MapBoundary fallback={() => null} onError={failScene}>
+                  <MapCanvas
+                    nodes={capped.nodes}
+                    edges={capped.edges}
+                    familyColors={familyColors}
+                    selectedKey={activeKey}
+                    members={members}
+                    profile={profile}
+                    rotating={rotating}
+                    onSelect={chooseMap}
+                    onInteract={interact}
+                    onFail={failScene}
+                  />
+                </MapBoundary>
+              ) : (
+                <>
+                  <StagePlaceholder />
+                  <noscript>
+                    <style>{`.${styles.placeholder}{display:none}`}</style>
+                  </noscript>
+                </>
+              )}
+            </div>
+            {drawn && capped.dropped > 0 ? (
+              <p className={styles.cap}>
+                Showing the {capped.nodes.length} dots with the most minutes, out of {data.nodes.length}. The list holds them all.
+              </p>
+            ) : null}
+            {legend}
+          </div>
+          {panel}
+        </div>
+      )}
 
       <p role="status" className={styles.sr}>
-        {entry ? `${entry.name} chosen. Details are in the panel after the map.` : ""}
+        {entry ? `${entry.name} chosen. Details are in the panel.` : ""}
       </p>
 
-      <MapList model={model} monthLabel={label} selectedKey={activeKey} onSelect={(key) => choose(key)} open={noScene} />
+      {noScene ? (
+        // With no scene the list is the map, so the panel sits beside it and follows the page.
+        <div className={styles.listLayout}>
+          {list}
+          {panel}
+        </div>
+      ) : (
+        list
+      )}
     </>
   );
 }

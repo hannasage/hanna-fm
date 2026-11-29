@@ -15,7 +15,10 @@ export function topTracksFor(artistKey: string): Promise<TopTrack[]> {
     cache.delete(artistKey);
     throw error;
   });
-  if (cache.size >= MAX_CACHED) cache.delete(cache.keys().next().value as string);
+  if (cache.size >= MAX_CACHED) {
+    const oldest = cache.keys().next();
+    if (!oldest.done) cache.delete(oldest.value);
+  }
   cache.set(artistKey, fresh);
   return fresh;
 }

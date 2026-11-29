@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// `server-only` throws outside a server build. Tests run in Node, so stub it.
+vi.mock("server-only", () => ({}));
+
 import { getMapMonth, loadFamilies } from "../src/lib/map-data";
+import { monthLabel } from "../src/lib/map-months";
 import { testEnv } from "./support/env";
 
 /** The map page, over HTTP. The scene itself needs a browser, so these tests read what the server sends before any script runs. */
@@ -11,6 +16,8 @@ describe("the map page over HTTP", () => {
   const slider = (html: string) => /<input[^>]*type="range"[^>]*>/.exec(html)?.[0] ?? "";
   const attr = (tag: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1];
   const anchor = (html: string, rel: "prev" | "next") => new RegExp(`<a[^>]*rel="${rel}"[^>]*>`).exec(html)?.[0] ?? "";
+  /** The months of the fixture, so no test writes a month the fixture may stop having. */
+  const monthsOf = async () => (await getMapMonth()).months;
 
   it("answers 200 with the map heading and a title that names it", async () => {
     const { res, html } = await get("/");
@@ -53,56 +60,69 @@ describe("the map page over HTTP", () => {
     expect(attr(tag, "min")).toBe("0");
     expect(attr(tag, "max")).toBe(String(data.months.length - 1));
     expect(attr(tag, "value")).toBe(String(data.months.length - 1));
-    expect(attr(tag, "aria-valuetext")).toBe("November 2026");
+    expect(attr(tag, "aria-valuetext")).toBe(monthLabel(data.month));
     expect(html).toMatch(/<label[^>]*for="map-month"[^>]*>Month<\/label>/);
   });
 
   it("opens on the month in the address, and links to the month before and after", async () => {
-    const { res, html } = await get("/?month=2025-03");
+    const months = await monthsOf();
+    const [before, chosen, after] = [months[2]!, months[3]!, months[4]!];
+    const { res, html } = await get(`/?month=${chosen}`);
     expect(res.status).toBe(200);
     expect(attr(slider(html), "value")).toBe("3");
-    expect(attr(slider(html), "aria-valuetext")).toBe("March 2025");
-    expect(attr(anchor(html, "prev"), "href")).toBe("/?month=2025-02");
-    expect(attr(anchor(html, "next"), "href")).toBe("/?month=2025-04");
+    expect(attr(slider(html), "aria-valuetext")).toBe(monthLabel(chosen));
+    expect(attr(anchor(html, "prev"), "href")).toBe(`/?month=${before}`);
+    expect(attr(anchor(html, "next"), "href")).toBe(`/?month=${after}`);
+    expect(anchor(html, "prev")).not.toContain("aria-disabled");
+    expect(anchor(html, "next")).not.toContain("aria-disabled");
   });
 
-  it("has no Next link on the latest month, and no Previous link on the first", async () => {
+  it("keeps the Previous and Next controls in the page at the ends, switched off, so focus is not lost", async () => {
+    const months = await monthsOf();
     const latest = await get("/");
-    expect(anchor(latest.html, "next")).toBe("");
-    expect(attr(anchor(latest.html, "prev"), "href")).toBe("/?month=2026-10");
-    expect(latest.html).toContain("Next month (latest month)");
+    expect(anchor(latest.html, "next")).toContain('aria-disabled="true"');
+    expect(attr(anchor(latest.html, "next"), "href")).toBe("/");
+    expect(attr(anchor(latest.html, "next"), "aria-label")).toBe("Next month (latest month)");
+    expect(anchor(latest.html, "prev")).not.toContain("aria-disabled");
+    expect(attr(anchor(latest.html, "prev"), "href")).toBe(`/?month=${months[months.length - 2]}`);
 
-    const first = await get("/?month=2024-12");
-    expect(anchor(first.html, "prev")).toBe("");
-    expect(attr(anchor(first.html, "next"), "href")).toBe("/?month=2025-01");
-    expect(first.html).toContain("Previous month (first month)");
+    const first = await get(`/?month=${months[0]}`);
+    expect(anchor(first.html, "prev")).toContain('aria-disabled="true"');
+    expect(attr(anchor(first.html, "prev"), "aria-label")).toBe("Previous month (first month)");
+    expect(attr(anchor(first.html, "next"), "href")).toBe(`/?month=${months[1]}`);
   });
 
-  it("links the month before the latest back to the plain address when it is the latest", async () => {
-    const { html } = await get("/?month=2026-10");
+  it("links the month before the latest forward to the plain address", async () => {
+    const months = await monthsOf();
+    const { html } = await get(`/?month=${months[months.length - 2]}`);
     expect(attr(anchor(html, "next"), "href")).toBe("/");
   });
 
   it("changes the numbers with the month", async () => {
-    const [a, b] = await Promise.all([get("/?month=2025-03"), get("/?month=2025-09")]);
+    const months = await monthsOf();
+    const [a, b] = await Promise.all([get(`/?month=${months[3]}`), get(`/?month=${months[9]}`)]);
     const minutes = (html: string) => (/<details[\s\S]*?<\/details>/.exec(html)?.[0] ?? "").match(/\d[\d,]* min/g)?.join("|");
     expect(minutes(a.html)).not.toBe(minutes(b.html));
   });
 
   it("says so, and shows the latest month, when the address names something that is not a month", async () => {
-    for (const path of ["/?month=banana", "/?month=2025-13", "/?month=", "/?month=2025-03&month=2025-04"]) {
+    const months = await monthsOf();
+    const latest = monthLabel(months[months.length - 1]!);
+    for (const path of ["/?month=banana", "/?month=2025-13", "/?month=", `/?month=${months[3]}&month=${months[4]}`]) {
       const { res, html } = await get(path);
       expect(res.status, path).toBe(200);
-      expect(html, path).toContain("That is not a month the map knows. Showing November 2026.");
-      expect(attr(slider(html), "aria-valuetext"), path).toBe("November 2026");
+      expect(html, path).toContain(`That is not a month the map knows. Showing ${latest}.`);
+      expect(attr(slider(html), "aria-valuetext"), path).toBe(latest);
     }
   });
 
   it("says so, and shows the latest month, for a month the map does not have", async () => {
-    const { res, html } = await get("/?month=2019-01");
+    const months = await monthsOf();
+    const latest = monthLabel(months[months.length - 1]!);
+    const { res, html } = await get("/?month=1999-01");
     expect(res.status).toBe(200);
-    expect(html).toContain("The map has no data for that month. Showing November 2026.");
-    expect(attr(slider(html), "aria-valuetext")).toBe("November 2026");
+    expect(html).toContain(`The map has no data for that month. Showing ${latest}.`);
+    expect(attr(slider(html), "aria-valuetext")).toBe(latest);
   });
 
   it("does not write the address into the page as markup", async () => {

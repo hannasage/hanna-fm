@@ -1,4 +1,5 @@
 import type { Family } from "./map-families";
+import { UnknownMonthError } from "./map-errors";
 import type { MapEdge, MapMonth, MapNode, TopTrack } from "./map-types";
 
 /**
@@ -68,13 +69,6 @@ function spherePoint(i: number, n: number): [number, number, number] {
   const radius = Math.sqrt(Math.max(0, 1 - y * y));
   const angle = i * Math.PI * (3 - Math.sqrt(5));
   return [Math.cos(angle) * radius, y, Math.sin(angle) * radius];
-}
-
-export class UnknownMonthError extends Error {
-  constructor(month: string) {
-    super(`The map has no month "${month.slice(0, 40)}".`);
-    this.name = "UnknownMonthError";
-  }
 }
 
 type World = {

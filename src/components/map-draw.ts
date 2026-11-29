@@ -140,6 +140,8 @@ export function stepTween(mesh: THREE.InstancedMesh, plan: Plan, edgeMaterial: T
   mesh.instanceMatrix.needsUpdate = true;
   if (edgeMaterial) edgeMaterial.opacity = edgeBase * edgeEased;
   plan.animating = eased < 1 || edgeEased < 1;
+  // Measure the sphere the raycaster tests first once the dots have settled. During the ease the sizes were still moving.
+  if (!plan.animating) mesh.computeBoundingSphere();
   return plan.animating;
 }
 

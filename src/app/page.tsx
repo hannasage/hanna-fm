@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { MapView } from "../components/map-view";
 import { UnknownMonthError, getMapMonth, loadFamilies } from "../lib/map-data";
 import { monthLabel, readMonthParam } from "../lib/map-months";
+import type { MapMonth } from "../lib/map-types";
 import styles from "./page.module.css";
 
 // The month is read from the address on every request, so the page cannot be built ahead of time.
@@ -19,7 +20,7 @@ export default async function HomePage({ searchParams }: Props) {
   const { month: raw } = await searchParams;
   const { month, invalid } = readMonthParam(raw);
 
-  let data;
+  let data: MapMonth;
   let notice: string | null = invalid ? "That is not a month the map knows." : null;
   try {
     data = await getMapMonth(month ?? undefined);

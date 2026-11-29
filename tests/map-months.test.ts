@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMonthKey, monthHref, monthIndex, monthLabel, readMonthParam, stepMonth } from "../src/lib/map-months";
+import { isMonthKey, monthHref, monthIndex, monthLabel, readMonthParam, stepMonth, stepTarget } from "../src/lib/map-months";
 
 const MONTHS = ["2026-01", "2026-02", "2026-03", "2026-04"];
 
@@ -108,5 +108,27 @@ describe("monthHref", () => {
 
   it("carries a month that is not in the list, so the server can say it is unknown", () => {
     expect(monthHref(MONTHS, "2019-05")).toBe("/?month=2019-05");
+  });
+});
+
+describe("monthHref with no months", () => {
+  it("is the home page", () => {
+    expect(monthHref([], "2026-04")).toBe("/");
+  });
+});
+
+describe("stepTarget", () => {
+  it("gives the address of the month before or after, and says it is live", () => {
+    expect(stepTarget(MONTHS, "2026-02", 1)).toEqual({ href: "/?month=2026-03", disabled: false });
+    expect(stepTarget(MONTHS, "2026-02", -1)).toEqual({ href: "/?month=2026-01", disabled: false });
+  });
+
+  it("is disabled at the first and the last month, and points at the month it is on", () => {
+    expect(stepTarget(MONTHS, "2026-01", -1)).toEqual({ href: "/?month=2026-01", disabled: true });
+    expect(stepTarget(MONTHS, "2026-04", 1)).toEqual({ href: "/", disabled: true });
+  });
+
+  it("is disabled when there are no months", () => {
+    expect(stepTarget([], "2026-04", 1)).toEqual({ href: "/", disabled: true });
   });
 });

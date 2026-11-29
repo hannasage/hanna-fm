@@ -59,6 +59,7 @@
   border-style: dashed;
   border-color: var(--rule);
   color: var(--faint);
+  cursor: default;
 }
 
 .rotate {

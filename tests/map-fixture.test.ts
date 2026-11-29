@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// `server-only` throws outside a server build. Tests run in Node, so stub it.
+vi.mock("server-only", () => ({}));
+
 import { getArtistTopTracks, getMapMonth, loadFamilies, UnknownMonthError } from "../src/lib/map-data";
 import { isMonthKey } from "../src/lib/map-months";
 import { DESKTOP_MAX_NODES, PHONE_MAX_NODES } from "../src/lib/map-scene";
@@ -9,10 +13,21 @@ describe("getMapMonth, the fixture", () => {
     expect(Object.keys(data).sort()).toEqual(["edges", "month", "months", "nodes"]);
     expect(isMonthKey(data.month)).toBe(true);
     expect(Array.isArray(data.months)).toBe(true);
+    expect(data.months.every((m) => typeof m === "string")).toBe(true);
     for (const node of data.nodes) {
       expect(Object.keys(node).sort()).toEqual(["family", "key", "kind", "minutes", "name", "x", "y", "z"]);
+      expect(typeof node.key).toBe("string");
+      expect(["family", "genre", "artist"]).toContain(node.kind);
+      expect(typeof node.name).toBe("string");
+      expect(typeof node.family).toBe("string");
+      for (const value of [node.minutes, node.x, node.y, node.z]) expect(typeof value).toBe("number");
     }
-    for (const edge of data.edges) expect(Object.keys(edge).sort()).toEqual(["a", "b", "weight"]);
+    for (const edge of data.edges) {
+      expect(Object.keys(edge).sort()).toEqual(["a", "b", "weight"]);
+      expect(typeof edge.a).toBe("string");
+      expect(typeof edge.b).toBe("string");
+      expect(typeof edge.weight).toBe("number");
+    }
   });
 
   it("opens on the latest month when no month is asked for", async () => {

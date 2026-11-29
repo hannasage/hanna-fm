@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use, type Ref } from "react";
+import { Suspense, memo, use, type Ref } from "react";
 import { formatMinutes, type ListEntry } from "../lib/map-list";
 import { MapBoundary } from "./map-boundary";
 import { topTracksFor } from "./map-tracks";
@@ -19,7 +19,7 @@ type Props = {
 const KIND_NAME = { family: "Family", genre: "Genre", artist: "Artist" } as const;
 
 /** What the chosen dot holds: its artists for a family or a genre, its top tracks for an artist. */
-export function MapPanel({ entry, monthLabel, headingRef, onSelect, onClear }: Props) {
+export const MapPanel = memo(function MapPanel({ entry, monthLabel, headingRef, onSelect, onClear }: Props) {
   return (
     <section aria-labelledby="map-panel-title" className={styles.panel}>
       <h2 id="map-panel-title" ref={headingRef} tabIndex={-1} className={styles.title}>
@@ -78,7 +78,7 @@ export function MapPanel({ entry, monthLabel, headingRef, onSelect, onClear }: P
       )}
     </section>
   );
-}
+});
 
 function TopTracks({ artistKey }: { artistKey: string }) {
   return (

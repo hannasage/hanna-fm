@@ -121,3 +121,42 @@
     height: var(--stage-h);
   }
 }
+
+/* No scene: the legend and the note, then the list with the panel beside it. */
+.solo {
+  margin-top: 1rem;
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.listLayout {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.listLayout > details {
+  margin-top: 0;
+}
+
+@media (min-width: 64rem) {
+  .listLayout {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    align-items: start;
+  }
+
+  .listLayout > :last-child {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100dvh - 2rem);
+  }
+}

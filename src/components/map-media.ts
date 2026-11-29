@@ -25,13 +25,19 @@ export const DARK_QUERY = "(prefers-color-scheme: dark)";
 export type WebglSupport = "unknown" | "ok" | "missing";
 
 let support: WebglSupport | null = null;
+const listeners = new Set<() => void>();
 
-/** Asks the browser for a WebGL context once and remembers the answer. Not callable on the server. */
+/**
+ * Asks the browser for a WebGL context and remembers the answer for the snapshot. Not callable on the server.
+ * A software renderer counts as missing (`failIfMajorPerformanceCaveat`): a slow scene is worse than the list.
+ * A "missing" answer can be a passing fault, so `retryWebgl` throws it away and asks again.
+ */
 function detectWebgl(): WebglSupport {
   if (support) return support;
   try {
     const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    const options: WebGLContextAttributes = { failIfMajorPerformanceCaveat: true };
+    const gl = canvas.getContext("webgl2", options) ?? canvas.getContext("webgl", options);
     if (gl) gl.getExtension("WEBGL_lose_context")?.loseContext();
     support = gl ? "ok" : "missing";
   } catch {
@@ -40,9 +46,18 @@ function detectWebgl(): WebglSupport {
   return support;
 }
 
-const noSubscription = () => () => {};
+/** Forgets the remembered answer and asks the browser again. The page that reads `useWebgl` updates. */
+export function retryWebgl(): void {
+  support = null;
+  listeners.forEach((notify) => notify());
+}
+
+function subscribeWebgl(notify: () => void): () => void {
+  listeners.add(notify);
+  return () => listeners.delete(notify);
+}
 
 /** "unknown" on the server and while the page hydrates, then "ok" or "missing". */
 export function useWebgl(): WebglSupport {
-  return useSyncExternalStore(noSubscription, detectWebgl, (): WebglSupport => "unknown");
+  return useSyncExternalStore(subscribeWebgl, detectWebgl, (): WebglSupport => "unknown");
 }

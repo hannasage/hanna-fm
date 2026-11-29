@@ -52,7 +52,18 @@ export function readMonthParam(raw: string | string[] | undefined): { month: str
   return { month: null, invalid: true };
 }
 
-/** The address of a month's map. The latest month is the plain home page. */
+/** The address of a month's map. The latest month is the plain home page, and so is a list with no months. */
 export function monthHref(months: readonly string[], month: string): string {
-  return month === months[months.length - 1] ? "/" : `/?month=${month}`;
+  const latest = months[months.length - 1];
+  return latest === undefined || month === latest ? "/" : `/?month=${month}`;
+}
+
+/**
+ * Where a Previous or Next control points, and whether it is switched off. At the first or the last month the control
+ * stays in the page, so keyboard focus is not lost when a person steps onto an end. It points at the month it is on.
+ */
+export function stepTarget(months: readonly string[], month: string, delta: number): { href: string; disabled: boolean } {
+  const target = stepMonth(months, month, delta);
+  if (target === null) return { href: "/", disabled: true };
+  return { href: monthHref(months, target), disabled: target === month };
 }

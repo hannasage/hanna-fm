@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { monthHref, monthIndex, monthLabel, stepMonth } from "../lib/map-months";
+import { useEffect, useRef, useState, useTransition, type MouseEvent } from "react";
+import { draftIsLive, markSent, moveDraft, type Draft } from "../lib/map-draft";
+import { monthHref, monthIndex, monthLabel, stepTarget } from "../lib/map-months";
 import styles from "./map-controls.module.css";
 
 type Props = {
@@ -18,14 +19,14 @@ const COMMIT_DELAY_MS = 150;
 
 /**
  * The month slider, with a Previous and a Next link on either side. The links work with no script.
- * The slider is the only way to jump. It shows the month at once and asks for the data once the hand rests.
+ * At the first or the last month a link stays in the page with `aria-disabled`, so keyboard focus is not lost when a person
+ * steps onto an end. The slider shows the month at once and asks for the data once the hand rests.
  */
 export function MapControls({ months, month, rotation }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The slider's own position while a drag is under way. It counts only for the month it was made on.
-  const [draft, setDraft] = useState<{ from: string; index: number } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
 
   useEffect(
     () => () => {
@@ -34,23 +35,53 @@ export function MapControls({ months, month, rotation }: Props) {
     [],
   );
 
+  // The draft ends only when the month on screen is the one it aimed at, or came from somewhere else. An earlier request that lands first leaves it alone.
+  if (draft && !draftIsLive(months, draft, month)) setDraft(null);
+  const live = draft && draftIsLive(months, draft, month) ? draft : null;
+
   const current = Math.max(0, monthIndex(months, month));
-  const shown = draft && draft.from === month ? draft.index : current;
+  const shown = live ? live.index : current;
   const shownMonth = months[shown] ?? month;
 
-  const previous = stepMonth(months, month, -1);
-  const next = stepMonth(months, month, 1);
-  const atFirst = previous === month;
-  const atLast = next === month;
+  const previous = stepTarget(months, month, -1);
+  const next = stepTarget(months, month, 1);
 
   const move = (index: number) => {
-    setDraft({ from: month, index });
+    setDraft((before) => moveDraft(before, month, index));
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const target = months[index];
-      if (target && target !== month) startTransition(() => router.replace(monthHref(months, target), { scroll: false }));
+      if (!target || target === month) return;
+      setDraft((before) => (before ? markSent(before, target) : before));
+      startTransition(() => router.replace(monthHref(months, target), { scroll: false }));
     }, COMMIT_DELAY_MS);
   };
+
+  // A link that is switched off does nothing. A live one drops a drag that is waiting, so the link wins.
+  const step = (disabled: boolean) => (event: MouseEvent) => {
+    if (disabled) {
+      event.preventDefault();
+      return;
+    }
+    if (timer.current) clearTimeout(timer.current);
+    setDraft(null);
+  };
+
+  const stepLink = (rel: "prev" | "next", target: { href: string; disabled: boolean }, label: string, arrow: string, endNote: string) => (
+    <Link
+      rel={rel}
+      prefetch={false}
+      replace
+      scroll={false}
+      href={target.href}
+      className={`${styles.step} ${target.disabled ? styles.stepOff : styles.stepLink}`}
+      aria-label={target.disabled ? `${label} (${endNote})` : label}
+      aria-disabled={target.disabled ? "true" : undefined}
+      onClick={step(target.disabled)}
+    >
+      <span aria-hidden="true">{arrow}</span>
+    </Link>
+  );
 
   return (
     <div className={styles.controls}>
@@ -64,24 +95,7 @@ export function MapControls({ months, month, rotation }: Props) {
       </div>
 
       <div className={styles.row}>
-        {atFirst ? (
-          <span className={`${styles.step} ${styles.stepOff}`}>
-            <span aria-hidden="true">&larr;</span>
-            <span className={styles.sr}>Previous month (first month)</span>
-          </span>
-        ) : (
-          <Link
-            rel="prev"
-            prefetch={false}
-            replace
-            scroll={false}
-            className={`${styles.step} ${styles.stepLink}`}
-            href={monthHref(months, previous ?? month)}
-            aria-label="Previous month"
-          >
-            <span aria-hidden="true">&larr;</span>
-          </Link>
-        )}
+        {stepLink("prev", previous, "Previous month", "←", "first month")}
 
         <input
           id="map-month"
@@ -95,24 +109,7 @@ export function MapControls({ months, month, rotation }: Props) {
           onChange={(event) => move(Number(event.currentTarget.value))}
         />
 
-        {atLast ? (
-          <span className={`${styles.step} ${styles.stepOff}`}>
-            <span aria-hidden="true">&rarr;</span>
-            <span className={styles.sr}>Next month (latest month)</span>
-          </span>
-        ) : (
-          <Link
-            rel="next"
-            prefetch={false}
-            replace
-            scroll={false}
-            className={`${styles.step} ${styles.stepLink}`}
-            href={monthHref(months, next ?? month)}
-            aria-label="Next month"
-          >
-            <span aria-hidden="true">&rarr;</span>
-          </Link>
-        )}
+        {stepLink("next", next, "Next month", "→", "latest month")}
       </div>
       {rotation ? (
         <button type="button" className={styles.rotate} aria-pressed={rotation.on} onClick={rotation.toggle}>

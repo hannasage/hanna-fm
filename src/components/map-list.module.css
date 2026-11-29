@@ -70,3 +70,24 @@
   font-family: var(--font-mono);
   font-size: 0.8125rem;
 }
+
+/* Out of sight until it has focus, then a block of ink like the page's own skip link. */
+.skip {
+  composes: sr from "./shared.module.css";
+}
+
+.skip:focus-visible {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  margin: 0.5rem 1rem;
+  padding: 0.5rem 0.75rem;
+  overflow: visible;
+  clip-path: none;
+  background: var(--ink);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  outline-color: var(--bg);
+  outline-offset: -4px;
+}

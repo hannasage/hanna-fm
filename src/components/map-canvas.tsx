@@ -38,7 +38,7 @@ function Scene({ nodes, edges, familyColors, selectedKey, members, profile, them
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const capacity = profile.maxNodes;
-  const [hovered, setHovered] = useState<number | null>(null);
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const anyVisible = useMemo(() => selectedKey !== null && nodes.some((node) => members.has(node.key)), [nodes, members, selectedKey]);
   const edgeBase = anyVisible ? 0.2 : 0.5;
@@ -69,11 +69,15 @@ function Scene({ nodes, edges, familyColors, selectedKey, members, profile, them
     if (mesh && plan && stepTween(mesh, plan, edgeMaterial.current, profile.tweenMs, edgeBase)) invalidate();
   });
 
+  // The hovered dot is kept by key, so a month that drops it also drops its label.
+  const hoveredNode = useMemo(() => (hoveredKey === null ? null : (nodes.find((node) => node.key === hoveredKey) ?? null)), [nodes, hoveredKey]);
+  const overDot = hoveredNode !== null;
+
   // The pointer is a pointer over a dot only on a screen that hovers.
   useEffect(() => {
-    setCursor(gl.domElement, hovered === null ? "" : "pointer");
+    setCursor(gl.domElement, overDot ? "pointer" : "");
     return () => setCursor(gl.domElement, "");
-  }, [gl, hovered]);
+  }, [gl, overDot]);
 
   const choose = (event: ThreeEvent<MouseEvent>) => {
     // A drag that ends on a dot is a turn of the map, not a choice.
@@ -83,7 +87,6 @@ function Scene({ nodes, edges, familyColors, selectedKey, members, profile, them
     if (key) onSelect(key);
   };
 
-  const hoveredNode = hovered === null ? null : (nodes[hovered] ?? null);
   const families = profile.labels ? nodes.filter((node) => node.kind === "family") : [];
 
   return (
@@ -97,11 +100,11 @@ function Scene({ nodes, edges, familyColors, selectedKey, members, profile, them
           profile.hover
             ? (event: ThreeEvent<PointerEvent>) => {
                 event.stopPropagation();
-                setHovered(event.instanceId ?? null);
+                setHoveredKey(event.instanceId === undefined ? null : (planRef.current?.keys[event.instanceId] ?? null));
               }
             : undefined
         }
-        onPointerOut={profile.hover ? () => setHovered(null) : undefined}
+        onPointerOut={profile.hover ? () => setHoveredKey(null) : undefined}
       >
         <icosahedronGeometry args={[1, profile.sphereDetail]} />
         <meshBasicMaterial toneMapped={false} />
@@ -135,17 +138,60 @@ function Scene({ nodes, edges, familyColors, selectedKey, members, profile, them
   );
 }
 
-/** The camera and its controls. The camera backs away to fit the map in the view, on a wide or a narrow screen. */
+/** How long a lost graphics context may take to come back before the page gives up on the scene and shows the list. */
+const RESTORE_WAIT_MS = 3000;
+
+/** Lets the browser restore a lost graphics context, and falls back to the list only if it does not come back in time. */
+function ContextGuard({ onFail }: { onFail: () => void }) {
+  const gl = useThree((state) => state.gl);
+  const invalidate = useThree((state) => state.invalidate);
+
+  useEffect(() => {
+    const element = gl.domElement;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const lost = (event: Event) => {
+      // Cancelling the event is what allows the browser to restore the context.
+      event.preventDefault();
+      timer = setTimeout(onFail, RESTORE_WAIT_MS);
+    };
+    const restored = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      invalidate();
+    };
+    element.addEventListener("webglcontextlost", lost);
+    element.addEventListener("webglcontextrestored", restored);
+    return () => {
+      element.removeEventListener("webglcontextlost", lost);
+      element.removeEventListener("webglcontextrestored", restored);
+      if (timer) clearTimeout(timer);
+    };
+  }, [gl, invalidate, onFail]);
+
+  return null;
+}
+
+/**
+ * The camera and its controls. The camera backs away to fit the map when the scene starts, and again when the screen class
+ * changes (a phone cap against a desktop cap). A resize or a turn of the phone keeps the zoom a person chose.
+ */
 function Rig({ radius, profile, rotating, onInteract }: { radius: number; profile: RenderProfile; rotating: boolean; onInteract: () => void }) {
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
+  const get = useThree((state) => state.get);
   const invalidate = useThree((state) => state.invalidate);
   const distance = cameraDistance(radius, FOV, size.width / Math.max(1, size.height));
+  const radiusNow = useRef(radius);
 
   useLayoutEffect(() => {
-    placeCamera(camera, distance);
+    radiusNow.current = radius;
+  });
+
+  useLayoutEffect(() => {
+    const { size: view } = get();
+    placeCamera(camera, cameraDistance(radiusNow.current, FOV, view.width / Math.max(1, view.height)));
     invalidate();
-  }, [camera, distance, invalidate]);
+  }, [camera, get, invalidate, profile.maxNodes]);
 
   return (
     <OrbitControls
@@ -177,14 +223,9 @@ export function MapCanvas({ nodes, edges, familyColors, selectedKey, members, pr
       frameloop={rotating ? "always" : "demand"}
       dpr={[1, profile.maxPixelRatio]}
       camera={{ fov: FOV, position: [0, distance * 0.28, distance], near: distance / 50, far: distance * 6 }}
-      gl={{ antialias: profile.antialias, alpha: true, powerPreference: "default" }}
-      onCreated={({ gl }) => {
-        gl.domElement.addEventListener("webglcontextlost", (event) => {
-          event.preventDefault();
-          onFail();
-        });
-      }}
+      gl={{ antialias: profile.antialias, alpha: true, powerPreference: "default", failIfMajorPerformanceCaveat: true }}
     >
+      <ContextGuard onFail={onFail} />
       <fog attach="fog" args={[theme.bg, distance * 0.75, distance * 2.1]} />
       <Scene
         nodes={nodes}
