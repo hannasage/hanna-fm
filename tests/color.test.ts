@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { contrastRatio, hexToHue, hueDistance, parseHexColor, relativeLuminance } from "../src/lib/color";
+import { colorDistance, contrastRatio, hexToHue, hueDistance, parseHexColor, relativeLuminance } from "../src/lib/color";
 import { readPageBackgrounds, readThemeTokens } from "../src/lib/page-backgrounds";
 
 const css = readFileSync(join(process.cwd(), "src", "app", "globals.css"), "utf8");
@@ -46,6 +46,27 @@ describe("relativeLuminance and contrastRatio, as WCAG 2 defines them", () => {
   });
 });
 
+describe("colorDistance (CIE76, the distance between two colors in CIELAB)", () => {
+  it("is 0 for one color, and 100 between black and white", () => {
+    expect(colorDistance("#3a7bd5", "#3A7BD5")).toBe(0);
+    expect(colorDistance("#000000", "#ffffff")).toBeCloseTo(100, 1);
+  });
+
+  it("does not depend on the order, and reads #rgb", () => {
+    expect(colorDistance("#38821f", "#1f8528")).toBe(colorDistance("#1f8528", "#38821f"));
+    expect(colorDistance("#fff", "#000")).toBeCloseTo(100, 1);
+  });
+
+  it("matches the CIELAB values of pure red: L 53.24, a 80.09, b 67.20, so 53.24 from black", () => {
+    expect(colorDistance("#ff0000", "#000000")).toBeCloseTo(Math.hypot(53.24, 80.09, 67.2), 0);
+  });
+
+  it("is small for two near greens and large for green and magenta", () => {
+    expect(colorDistance("#38821f", "#1f8528")).toBeLessThan(15);
+    expect(colorDistance("#00aa00", "#aa00aa")).toBeGreaterThan(60);
+  });
+});
+
 describe("hexToHue and hueDistance", () => {
   it("reads the hue in degrees", () => {
     expect(hexToHue("#ff0000")).toBe(0);
@@ -86,6 +107,21 @@ describe("readThemeTokens and readPageBackgrounds", () => {
       @media (prefers-color-scheme: dark) { :root { --bg: #101010; } }`;
     expect(readPageBackgrounds(small)).toEqual({ light: "#ffffff", dark: "#101010" });
     expect(readThemeTokens(small).dark["--x"]).toBe("1");
+  });
+
+  it("reads a last declaration that has no closing semicolon", () => {
+    const bare = ":root { --x: 1; --bg: #ffffff } @media (prefers-color-scheme: dark) { :root { --bg: #101010 } }";
+    expect(readPageBackgrounds(bare)).toEqual({ light: "#ffffff", dark: "#101010" });
+    expect(readThemeTokens(bare).light["--x"]).toBe("1");
+  });
+
+  it("names the token and the theme when a background is not a hex color", () => {
+    const light = ":root { --bg: white; } @media (prefers-color-scheme: dark) { :root { --bg: #000000; } }";
+    expect(() => readPageBackgrounds(light)).toThrow(/--bg.*light|light.*--bg/);
+    expect(() => readPageBackgrounds(light)).toThrow(/"white"/);
+    const dark = ":root { --bg: #ffffff; } @media (prefers-color-scheme: dark) { :root { --bg: black; } }";
+    expect(() => readPageBackgrounds(dark)).toThrow(/--bg.*dark|dark.*--bg/);
+    expect(() => readPageBackgrounds(dark)).toThrow(/"black"/);
   });
 
   it("says plainly what is missing", () => {

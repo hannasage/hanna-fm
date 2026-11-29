@@ -11,7 +11,8 @@ export type ThemeTokens = { light: Record<string, string>; dark: Record<string, 
 
 function declarations(block: string): Record<string, string> {
   const found: Record<string, string> = {};
-  for (const match of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) found[match[1]!] = match[2]!.trim();
+  // A declaration ends at a semicolon or at the end of its block, so the last one may leave the semicolon out.
+  for (const match of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+?)\s*(?:;|$)/g)) found[match[1]!] = match[2]!.trim();
   return found;
 }
 
@@ -34,7 +35,12 @@ export function readPageBackgrounds(css: string): PageBackgrounds {
     ? tokens.dark["--bg"]
     : undefined;
   if (dark === undefined) throw new Error("The stylesheet's dark block sets no --bg token, so the dark page background is unknown.");
-  parseHexColor(light);
-  parseHexColor(dark);
+  for (const [theme, value] of [["light", light], ["dark", dark]] as const) {
+    try {
+      parseHexColor(value);
+    } catch {
+      throw new Error(`The --bg token of the ${theme} theme is "${value}", which is not a hex color (#rgb or #rrggbb).`);
+    }
+  }
   return { light, dark };
 }

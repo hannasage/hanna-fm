@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { contrastRatio, hexToHue, hueDistance } from "../src/lib/color";
-import { MIN_CONTRAST, normalizeTagName, validateGenreFamilies } from "../src/lib/genre-families";
+import { colorDistance, contrastRatio, hexToHue, hueDistance } from "../src/lib/color";
+import { MIN_COLOR_DISTANCE, MIN_CONTRAST, normalizeTagName, validateGenreFamilies } from "../src/lib/genre-families";
 import { readPageBackgrounds, readThemeTokens } from "../src/lib/page-backgrounds";
 
 const css = readFileSync(join(process.cwd(), "src", "app", "globals.css"), "utf8");
@@ -181,15 +181,21 @@ describe("the contrast of a family color", () => {
   });
 
   it("never shows a failing ratio as 3.00:1", () => {
-    // Find a color that is just under 3:1 on the light page.
-    let found: string | undefined;
-    for (let grey = 0x60; grey <= 0xa0 && found === undefined; grey += 1) {
-      const color = `#${grey.toString(16).padStart(2, "0").repeat(3)}`;
-      const ratio = contrastRatio(color, backgrounds.light);
-      if (ratio < 3 && ratio > 2.995) found = color;
+    // Look for a grey on a grey whose ratio is just under 3, so the case is always tested. 256 x 256 pairs hold many.
+    let pair: { color: string; background: string } | undefined;
+    const grey = (value: number): string => `#${value.toString(16).padStart(2, "0").repeat(3)}`;
+    for (let first = 0; first < 256 && pair === undefined; first += 1) {
+      for (let second = 0; second < 256 && pair === undefined; second += 1) {
+        const ratio = contrastRatio(grey(first), grey(second));
+        if (ratio < 3 && ratio > 2.995) pair = { color: grey(first), background: grey(second) };
+      }
     }
-    if (found === undefined) return;
-    expect(validateGenreFamilies(file(family({ color: found })), backgrounds).join("")).not.toContain("3.00:1");
+    expect(pair, "no grey pair with a ratio between 2.995 and 3").toBeDefined();
+    const problems = validateGenreFamilies(file(family({ color: pair!.color })), { light: pair!.background, dark: "#000000" });
+    const mine = problems.filter((line) => /light/.test(line));
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).not.toContain("3.00:1");
+    expect(mine[0]).toMatch(/2\.99:1/);
   });
 
   it("is reported for each failing family, and a color that is not a color is reported once, not as a contrast", () => {
@@ -207,6 +213,45 @@ describe("the contrast of a family color", () => {
 
   it("is refused outright when a background is not a hex color", () => {
     expect(() => validateGenreFamilies(file(family()), { light: "white", dark: "#000000" })).toThrow(/hex color/);
+  });
+});
+
+describe("how far apart family colors are", () => {
+  it("must be at least 15 apart (CIE76) for every pair, when the backgrounds are given", () => {
+    expect(MIN_COLOR_DISTANCE).toBe(15);
+    expect(validateGenreFamilies(file(family({ color: "#1f843c" }), family({ slug: "family-02", tags: ["a"], color: "#9c4bd5" })), backgrounds)).toEqual([]);
+  });
+
+  it("names both families, both colors and the distance when two are too alike", () => {
+    const problems = validateGenreFamilies(
+      file(family({ slug: "family-06", color: "#38821f" }), family({ slug: "family-13", tags: ["a"], color: "#1f8528" })),
+      backgrounds,
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("family-06");
+    expect(problems[0]).toContain("family-13");
+    expect(problems[0]).toContain("#38821f");
+    expect(problems[0]).toContain("#1f8528");
+    expect(problems[0]).toContain(`${(Math.floor(colorDistance("#38821f", "#1f8528") * 10) / 10).toFixed(1)}`);
+    expect(problems[0]).toContain("15");
+  });
+
+  it("reports every close pair, once each, and compares non-neighbors too", () => {
+    const problems = validateGenreFamilies(
+      file(
+        family({ slug: "family-01", color: "#38821f" }),
+        family({ slug: "family-02", tags: ["a"], color: "#9c4bd5" }),
+        family({ slug: "family-03", tags: ["b"], color: "#1f8528" }),
+      ),
+      backgrounds,
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("family-01");
+    expect(problems[0]).toContain("family-03");
+  });
+
+  it("is not checked when no backgrounds are given", () => {
+    expect(validateGenreFamilies(file(family(), family({ slug: "family-02", tags: ["a"] })))).toEqual([]);
   });
 });
 
@@ -250,17 +295,16 @@ describe("config/genre-families.json", () => {
     expect(validateGenreFamilies(value, backgrounds)).toEqual([]);
   });
 
-  it("keeps every family color apart in hue, and away from the map's selected-dot orange", () => {
+  it("keeps every pair of family colors at least 15 apart (CIE76), and every color away from the map's selected-dot orange", () => {
     const { families } = JSON.parse(readFileSync(path, "utf8")) as { families: { slug: string; color: string }[] };
     const tokens = readThemeTokens(css);
     const signals = [tokens.light["--signal"]!, tokens.dark["--signal"]!].map(hexToHue);
     for (const family of families) {
-      const hue = hexToHue(family.color);
-      for (const signal of signals) expect(hueDistance(hue, signal), `${family.slug} against the selected-dot orange`).toBeGreaterThanOrEqual(25);
+      for (const signal of signals) expect(hueDistance(hexToHue(family.color), signal), `${family.slug} against the selected-dot orange`).toBeGreaterThanOrEqual(25);
     }
     for (const [index, first] of families.entries()) {
       for (const second of families.slice(index + 1)) {
-        expect(hueDistance(hexToHue(first.color), hexToHue(second.color)), `${first.slug} and ${second.slug}`).toBeGreaterThanOrEqual(10);
+        expect(colorDistance(first.color, second.color), `${first.slug} and ${second.slug}`).toBeGreaterThanOrEqual(15);
       }
     }
   });
