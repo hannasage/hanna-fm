@@ -6,10 +6,17 @@
  * The file is an object with one key, `families`: a list. Each family has:
  *   slug   a short id in lower case with single hyphens, such as `family-01`. Unique.
  *   name   the label people see. Not empty.
- *   color  a hex color: `#rgb` or `#rrggbb`.
+ *   color  a hex color: `#rgb` or `#rrggbb`. When the page backgrounds are given, it also reaches MIN_CONTRAST (3:1) against
+ *          the light page and against the dark page.
  *   tags   a list of tag names. Each is stored normalized (see `normalizeTagName`), is at most 100 characters,
  *          and sits in one family only.
  */
+
+import { contrastRatio, parseHexColor } from "./color.ts";
+import type { PageBackgrounds } from "./page-backgrounds.ts";
+
+/** The least contrast a family color must have against each page background: 3:1, the WCAG 2 figure for graphics. */
+export const MIN_CONTRAST = 3;
 
 /** The most characters a tag name may hold. The database refuses a longer one. */
 export const TAG_MAX_LENGTH = 100;
@@ -41,8 +48,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * Returns what is wrong with a parsed file, one line each. An empty list means the file is valid.
  * It checks the whole file and reports every problem, so the owner fixes them in one pass.
+ *
+ * `backgrounds` are the two page backgrounds, read from the site's stylesheet (`readPageBackgrounds`). With them, a color
+ * under MIN_CONTRAST on either page is a problem: the line names the family, the color, the ratio, and the theme. Without
+ * them, contrast is not checked. A background that is not a hex color throws.
  */
-export function validateGenreFamilies(value: unknown): string[] {
+export function validateGenreFamilies(value: unknown, backgrounds?: PageBackgrounds): string[] {
+  if (backgrounds !== undefined) {
+    parseHexColor(backgrounds.light);
+    parseHexColor(backgrounds.dark);
+  }
   if (!isRecord(value)) return ["The file must be an object with a `families` list."];
   const { families } = value;
   if (!Array.isArray(families)) return ["The file must hold a `families` list."];
@@ -73,6 +88,17 @@ export function validateGenreFamilies(value: unknown): string[] {
     }
     if (typeof name !== "string" || name.trim() === "") problems.push(`${label}: name must be text that is not empty.`);
     if (typeof color !== "string" || !HEX_COLOR.test(color)) problems.push(`${label}: color must be a hex color such as #3a7bd5.`);
+    else if (backgrounds !== undefined) {
+      for (const theme of ["light", "dark"] as const) {
+        const ratio = contrastRatio(color, backgrounds[theme]);
+        // Rounded down, so a color just under the line never shows as "3.00:1".
+        if (ratio < MIN_CONTRAST) {
+          problems.push(
+            `${label}: color ${color} has a contrast of ${(Math.floor(ratio * 100) / 100).toFixed(2)}:1 against the ${theme} page background ${backgrounds[theme]}, and ${MIN_CONTRAST}:1 is needed.`,
+          );
+        }
+      }
+    }
 
     if (!Array.isArray(tags)) {
       problems.push(`${label}: tags must be a list.`);

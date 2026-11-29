@@ -3,7 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { normalizeTagName, validateGenreFamilies } from "../src/lib/genre-families";
+import { contrastRatio, hexToHue, hueDistance } from "../src/lib/color";
+import { MIN_CONTRAST, normalizeTagName, validateGenreFamilies } from "../src/lib/genre-families";
+import { readPageBackgrounds, readThemeTokens } from "../src/lib/page-backgrounds";
+
+const css = readFileSync(join(process.cwd(), "src", "app", "globals.css"), "utf8");
+/** The page backgrounds, read from the site's own stylesheet. No test writes them again. */
+const backgrounds = readPageBackgrounds(css);
 
 const family = (overrides: Record<string, unknown> = {}) => ({
   slug: "family-01",
@@ -18,7 +24,7 @@ const file = (...families: unknown[]) => ({ families });
 describe("validateGenreFamilies", () => {
   it("accepts a well-formed file", () => {
     const value = file(family(), family({ slug: "family-02", name: "Family 02", color: "#A1B", tags: ["synthetic jazz"] }));
-    expect(validateGenreFamilies(value)).toEqual([]);
+    expect(validateGenreFamilies(value, backgrounds)).toEqual([]);
   });
 
   it("accepts a family with no tags yet, so the owner can add them by hand", () => {
@@ -137,6 +143,73 @@ describe("validateGenreFamilies", () => {
   });
 });
 
+describe("the contrast of a family color", () => {
+  it("must reach 3:1 on the light and on the dark page background", () => {
+    expect(MIN_CONTRAST).toBe(3);
+    const passing = validateGenreFamilies(file(family({ color: "#3a7bd5" })), backgrounds);
+    expect(passing).toEqual([]);
+    expect(contrastRatio("#3a7bd5", backgrounds.light)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio("#3a7bd5", backgrounds.dark)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("names the family, the color, the ratio and the theme that fails, for the light page", () => {
+    const problems = validateGenreFamilies(file(family({ slug: "family-07", color: "#c0c0c0" })), backgrounds);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("family-07");
+    expect(problems[0]).toContain("#c0c0c0");
+    expect(problems[0]).toMatch(/light/);
+    expect(problems[0]).not.toMatch(/dark/);
+    expect(problems[0]).toContain(`${(Math.floor(contrastRatio("#c0c0c0", backgrounds.light) * 100) / 100).toFixed(2)}:1`);
+    expect(problems[0]).toContain("3:1");
+    expect(problems[0]).toContain(backgrounds.light);
+  });
+
+  it("names the dark page when the dark page fails", () => {
+    const problems = validateGenreFamilies(file(family({ slug: "family-08", color: "#222222" })), backgrounds);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("family-08");
+    expect(problems[0]).toMatch(/dark/);
+    expect(problems[0]).not.toMatch(/light/);
+  });
+
+  it("names both pages when both fail, in two lines", () => {
+    const bad = { ...backgrounds, light: "#808080", dark: "#808080" };
+    const problems = validateGenreFamilies(file(family({ color: "#808080" })), bad);
+    expect(problems).toHaveLength(2);
+    expect(problems.join("\n")).toMatch(/light/);
+    expect(problems.join("\n")).toMatch(/dark/);
+  });
+
+  it("never shows a failing ratio as 3.00:1", () => {
+    // Find a color that is just under 3:1 on the light page.
+    let found: string | undefined;
+    for (let grey = 0x60; grey <= 0xa0 && found === undefined; grey += 1) {
+      const color = `#${grey.toString(16).padStart(2, "0").repeat(3)}`;
+      const ratio = contrastRatio(color, backgrounds.light);
+      if (ratio < 3 && ratio > 2.995) found = color;
+    }
+    if (found === undefined) return;
+    expect(validateGenreFamilies(file(family({ color: found })), backgrounds).join("")).not.toContain("3.00:1");
+  });
+
+  it("is reported for each failing family, and a color that is not a color is reported once, not as a contrast", () => {
+    const problems = validateGenreFamilies(
+      file(family({ color: "#ffffff" }), family({ slug: "family-02", tags: ["a"], color: "#000000" }), family({ slug: "family-03", tags: ["b"], color: "red" })),
+      backgrounds,
+    );
+    expect(problems.filter((line) => /contrast/.test(line))).toHaveLength(2);
+    expect(problems.filter((line) => /hex color/.test(line))).toHaveLength(1);
+  });
+
+  it("is not checked when no backgrounds are given, so the rest of the file can be checked on its own", () => {
+    expect(validateGenreFamilies(file(family({ color: "#ffffff" })))).toEqual([]);
+  });
+
+  it("is refused outright when a background is not a hex color", () => {
+    expect(() => validateGenreFamilies(file(family()), { light: "white", dark: "#000000" })).toThrow(/hex color/);
+  });
+});
+
 describe("the shared validation cases", () => {
   // The same file is in hanna-fm-ingest, whose own check runs the same cases. Keep the two copies identical.
   const { cases } = JSON.parse(readFileSync(join(process.cwd(), "tests", "fixtures", "family-validation-cases.fixture.json"), "utf8")) as {
@@ -149,7 +222,7 @@ describe("the shared validation cases", () => {
   });
 
   it.each(cases.map((each) => [each.name, each] as const))("%s", (_name, each) => {
-    const problems = validateGenreFamilies(each.value);
+    const problems = validateGenreFamilies(each.value, backgrounds);
     if (each.valid) expect(problems).toEqual([]);
     else expect(problems.length).toBeGreaterThan(0);
   });
@@ -172,9 +245,24 @@ describe("normalizeTagName", () => {
 describe("config/genre-families.json", () => {
   const path = join(process.cwd(), "config", "genre-families.json");
 
-  it("is valid", () => {
+  it("is valid, and every color reaches 3:1 on both page backgrounds", () => {
     const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-    expect(validateGenreFamilies(value)).toEqual([]);
+    expect(validateGenreFamilies(value, backgrounds)).toEqual([]);
+  });
+
+  it("keeps every family color apart in hue, and away from the map's selected-dot orange", () => {
+    const { families } = JSON.parse(readFileSync(path, "utf8")) as { families: { slug: string; color: string }[] };
+    const tokens = readThemeTokens(css);
+    const signals = [tokens.light["--signal"]!, tokens.dark["--signal"]!].map(hexToHue);
+    for (const family of families) {
+      const hue = hexToHue(family.color);
+      for (const signal of signals) expect(hueDistance(hue, signal), `${family.slug} against the selected-dot orange`).toBeGreaterThanOrEqual(25);
+    }
+    for (const [index, first] of families.entries()) {
+      for (const second of families.slice(index + 1)) {
+        expect(hueDistance(hexToHue(first.color), hexToHue(second.color)), `${first.slug} and ${second.slug}`).toBeGreaterThanOrEqual(10);
+      }
+    }
   });
 
   it("holds about fifteen draft families, each with placeholder text only", () => {
@@ -206,6 +294,15 @@ describe("config/check-genre-families.ts", () => {
 
   it("exits 0 on a good file", () => {
     expect(runOn(JSON.stringify(file(family()))).status).toBe(0);
+  });
+
+  it("exits 1 on a color under 3:1, naming the family, the color, the ratio and the page", () => {
+    const run = runOn(JSON.stringify(file(family({ slug: "family-09", color: "#c0c0c0" }))));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("family-09");
+    expect(run.stderr).toContain("#c0c0c0");
+    expect(run.stderr).toMatch(/\d\.\d\d:1/);
+    expect(run.stderr).toMatch(/light/);
   });
 
   it("exits 1 on a duplicate slug, a bad color and a tag in two families, and names each", () => {
