@@ -151,6 +151,20 @@ const WRITE_PROBES: Record<
     update: { value: "browser write" },
     filter: "key=not.is.null",
   },
+  tags: {
+    insert: { name: "browser write" },
+    update: { name: "browser write" },
+  },
+  artist_tags: {
+    insert: { artist_id: 1, tag_id: 1, source: "musicbrainz", vote_count: 1 },
+    update: { vote_count: 2 },
+    filter: "artist_id=gte.0",
+  },
+  artist_tag_fetches: {
+    insert: { artist_id: 1, source: "musicbrainz", outcome: "ok" },
+    update: { failures: 2 },
+    filter: "artist_id=gte.0",
+  },
 };
 
 function restHeaders(key: string, extra: Record<string, string> = {}) {
@@ -211,6 +225,10 @@ describe("row-level security", () => {
 
   it("finds the items, mb_cache and job_locks tables", () => {
     expect(tables).toEqual(expect.arrayContaining(["items", "mb_cache", "job_locks"]));
+  });
+
+  it("finds the tags, artist_tags and artist_tag_fetches tables", () => {
+    expect(tables).toEqual(expect.arrayContaining(["tags", "artist_tags", "artist_tag_fetches"]));
   });
 
   it("is enabled and forced on every public table", async () => {
