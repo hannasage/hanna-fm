@@ -1,0 +1,72 @@
+/* The map as a list. Plain nested lists, one step of indent a level. */
+
+.list {
+  margin-top: 2rem;
+  border: 1px solid var(--rule);
+}
+
+.summary {
+  composes: hover from "./shared.module.css";
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: var(--target);
+  padding: 0.25rem 1rem;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.summary:focus-visible {
+  outline-offset: -3px;
+}
+
+.count {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.empty {
+  padding: 0.5rem 1rem 1rem;
+}
+
+.top,
+.nest {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.top {
+  padding: 0 0.5rem 1rem;
+}
+
+.family {
+  margin-top: 0.75rem;
+}
+
+.nest {
+  padding-left: 1rem;
+}
+
+.familyRow {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.genreRow {
+  font-weight: 600;
+}
+
+.group {
+  margin: 0;
+  padding: 0.5rem 0.5rem 0;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
