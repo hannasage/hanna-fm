@@ -56,10 +56,21 @@ async function attempt(name: string): Promise<{ code?: string }> {
 }
 
 describe("the migration file", () => {
-  it("is the last migration, after the hardening one", () => {
+  it("sorts after the hardening migration", () => {
     const files = readdirSync(migrations).filter((name) => name.endsWith(".sql")).sort();
-    expect(files.at(-1)).toBe(NAME);
     expect(files.indexOf(NAME)).toBeGreaterThan(files.indexOf("20261124010000_tags_hardening.sql"));
+  });
+
+  it("and every migration after it, holds no character from the white space set, only escapes", () => {
+    // The hardening migration before it is merged and final, and holds the characters themselves. It is not checked.
+    const files = readdirSync(migrations).filter((name) => name.endsWith(".sql")).sort();
+    const later = files.slice(files.indexOf(NAME));
+    expect(later[0]).toBe(NAME);
+    for (const file of later) {
+      const text = readFileSync(join(migrations, file), "utf8");
+      const found = [...text].filter((char) => char !== "\n" && REFUSED.includes(char.codePointAt(0)!));
+      expect(found.map((char) => hex(char.codePointAt(0)!)), file).toEqual([]);
+    }
   });
 
   it("holds no character from the white space set, and no tab or other control character, only escapes", () => {
@@ -95,7 +106,7 @@ describe("the tags.name check after the migration", () => {
 
   it("still accepts a plain name, a single inner space, accents, and characters that are not white space", async () => {
     await rolledBack(async () => {
-      for (const name of ["rock", "indie rock", "post-punk", "r&b", "café", "a​b", "x".repeat(100)]) {
+      for (const name of ["rock", "indie rock", "post-punk", "r&b", "caf\u00e9", "a\u200bb", "x".repeat(100)]) {
         expect((await attempt(name)).code, name).toBeUndefined();
       }
     });
