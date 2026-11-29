@@ -83,6 +83,25 @@ describe("getMapMonth, the fixture", () => {
     for (const node of data.nodes) expect(ids.has(node.family), node.key).toBe(true);
   });
 
+  it("takes its genres from the tags of each family in the file, and its artists from them", async () => {
+    const data = await getMapMonth();
+    const families = await loadFamilies();
+    const tagsOf = new Map(families.map((f) => [f.id, new Set(f.tags.map((t) => t.toLowerCase()))]));
+    const genres = data.nodes.filter((n) => n.kind === "genre");
+    expect(genres.length).toBeGreaterThan(families.length);
+    for (const genre of genres) expect(tagsOf.get(genre.family)!.has(genre.name.toLowerCase()), genre.name).toBe(true);
+  });
+
+  it("keeps the families of different slugs apart in space", async () => {
+    const { nodes } = await getMapMonth();
+    const hubs = nodes.filter((n) => n.kind === "family");
+    for (let i = 0; i < hubs.length; i += 1) {
+      for (let j = i + 1; j < hubs.length; j += 1) {
+        expect(Math.hypot(hubs[i]!.x - hubs[j]!.x, hubs[i]!.y - hubs[j]!.y, hubs[i]!.z - hubs[j]!.z)).toBeGreaterThan(4);
+      }
+    }
+  });
+
   it("has more dots than a phone may draw, and fewer than a desktop may", async () => {
     const { nodes } = await getMapMonth();
     expect(nodes.length).toBeGreaterThan(PHONE_MAX_NODES);

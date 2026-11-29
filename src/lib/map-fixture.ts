@@ -1,4 +1,4 @@
-import type { Family } from "./map-families";
+import type { FamilyConfig } from "./map-families";
 import { UnknownMonthError } from "./map-errors";
 import type { MapEdge, MapMonth, MapNode, TopTrack } from "./map-types";
 
@@ -10,19 +10,14 @@ import type { MapEdge, MapMonth, MapNode, TopTrack } from "./map-types";
 const FIRST_YEAR = 2024;
 const FIRST_MONTH = 12;
 const MONTH_COUNT = 24;
+/** How far the families sit from the middle. Fifteen families need room, so the clusters do not overlap. */
+const FAMILY_RADIUS = 10;
 
-/** Synthetic genre names by family id. A family the table does not know gets numbered styles. */
-const GENRES: Record<string, readonly string[]> = {
-  rock: ["Garage rock", "Post-punk", "Shoegaze", "Indie rock", "Psychedelic rock", "Punk"],
-  electronic: ["Ambient", "House", "Techno", "Synthwave", "Drum and bass", "IDM"],
-  "hip-hop": ["Boom bap", "Trap", "Lo-fi hip hop", "Cloud rap", "Jazz rap", "Conscious hip hop"],
-  jazz: ["Bebop", "Cool jazz", "Modal jazz", "Fusion", "Spiritual jazz", "Big band"],
-  classical: ["Baroque", "Romantic", "Minimalism", "Chamber music", "Opera", "Contemporary classical"],
-  folk: ["Indie folk", "Bluegrass", "Singer-songwriter", "Freak folk", "Americana", "Celtic"],
-  pop: ["Synth-pop", "Dream pop", "Art pop", "Bedroom pop", "Power pop", "City pop"],
-  metal: ["Doom", "Black metal", "Post-metal", "Thrash", "Progressive metal", "Sludge"],
-};
+/** The most tags of a family the map uses as genres. */
 const GENRES_PER_FAMILY = 6;
+
+/** A tag is stored in lower case. The map writes it with a capital letter, as a name. */
+const asName = (tag: string) => tag.charAt(0).toUpperCase() + tag.slice(1);
 
 const ADJECTIVES = [
   "Amber", "Brisk", "Cinder", "Dovetail", "Ember", "Fallow", "Gilt", "Hollow",
@@ -73,7 +68,7 @@ function spherePoint(i: number, n: number): [number, number, number] {
 
 type World = {
   months: string[];
-  families: { family: Family; node: Pick<MapNode, "x" | "y" | "z"> }[];
+  families: { family: FamilyConfig; node: Pick<MapNode, "x" | "y" | "z"> }[];
   genres: { key: string; name: string; familyId: string; x: number; y: number; z: number; phase: number }[];
   artists: {
     key: string;
@@ -89,7 +84,7 @@ type World = {
   links: { a: string; b: string; weight: number }[];
 };
 
-let cached: { families: readonly Family[]; world: World } | null = null;
+let cached: { families: readonly FamilyConfig[]; world: World } | null = null;
 
 function buildMonths(): string[] {
   const months: string[] = [];
@@ -109,10 +104,10 @@ function artistName(index: number): string {
   return lap === 0 ? `${adjective} ${noun}` : `${adjective} ${noun} ${lap + 1}`;
 }
 
-function buildWorld(families: readonly Family[]): World {
+function buildWorld(families: readonly FamilyConfig[]): World {
   const placed = families.map((family, i) => {
     const [ux, uy, uz] = spherePoint(i, families.length);
-    return { family, node: { x: round(ux * 6.5, 3), y: round(uy * 6.5, 3), z: round(uz * 6.5, 3) } };
+    return { family, node: { x: round(ux * FAMILY_RADIUS, 3), y: round(uy * FAMILY_RADIUS, 3), z: round(uz * FAMILY_RADIUS, 3) } };
   });
 
   const genres: World["genres"] = [];
@@ -120,7 +115,8 @@ function buildWorld(families: readonly Family[]): World {
   let artistIndex = 0;
 
   placed.forEach(({ family, node }) => {
-    const names = GENRES[family.id] ?? Array.from({ length: GENRES_PER_FAMILY }, (_, k) => `${family.name} style ${k + 1}`);
+    // The genres of a family are its first tags. A family with no tags has a single genre named for itself.
+    const names = family.tags.length > 0 ? family.tags.slice(0, GENRES_PER_FAMILY).map(asName) : [family.name];
     names.forEach((name, g) => {
       const [gx, gy, gz] = spherePoint(g, names.length);
       const genre = {
@@ -171,13 +167,13 @@ function buildWorld(families: readonly Family[]): World {
   return { months: buildMonths(), families: placed, genres, artists, links };
 }
 
-function worldFor(families: readonly Family[]): World {
+function worldFor(families: readonly FamilyConfig[]): World {
   if (!cached || cached.families !== families) cached = { families, world: buildWorld(families) };
   return cached.world;
 }
 
 /** One month of the invented map. `month` must be one of `months`. */
-export function fixtureMonth(families: readonly Family[], month?: string): MapMonth {
+export function fixtureMonth(families: readonly FamilyConfig[], month?: string): MapMonth {
   const world = worldFor(families);
   const latest = world.months[world.months.length - 1]!;
   const chosen = month ?? latest;
@@ -231,7 +227,7 @@ export function fixtureMonth(families: readonly Family[], month?: string): MapMo
 }
 
 /** Five invented tracks for an artist of the fixture, most played first. Anything else gets none. */
-export function fixtureTopTracks(families: readonly Family[], key: string): TopTrack[] {
+export function fixtureTopTracks(families: readonly FamilyConfig[], key: string): TopTrack[] {
   const artist = worldFor(families).artists.find((a) => a.key === key);
   if (!artist) return [];
   const random = mulberry32(hash(`tracks/${key}`));

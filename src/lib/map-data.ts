@@ -1,20 +1,20 @@
 import "server-only";
-import { FIXTURE_FAMILY_FILE } from "./map-families-fixture";
-import { parseFamilies, type Family } from "./map-families";
+import familyFile from "../../config/genre-families.json";
+import { parseFamilies, type FamilyConfig } from "./map-families";
 import { UnknownMonthError } from "./map-errors";
 import { fixtureMonth, fixtureTopTracks } from "./map-fixture";
 import type { MapMonth, TopTrack } from "./map-types";
 
 /**
- * The one door to the map's data. Today it answers from invented data, and the family list comes from the fixture file.
- * A later change swaps these three functions for the database and for `config/genre-families.json`, and nothing else moves.
+ * The one door to the map's data. Today it answers from invented data. The families, their colors and their tags come from
+ * `config/genre-families.json`. A later change swaps the map functions for the database, and nothing else moves.
  */
 
 export { UnknownMonthError };
 
-const FAMILIES: readonly Family[] = parseFamilies(FIXTURE_FAMILY_FILE);
+const FAMILIES: readonly FamilyConfig[] = parseFamilies(familyFile);
 
-export async function loadFamilies(): Promise<Family[]> {
+export async function loadFamilies(): Promise<FamilyConfig[]> {
   return [...FAMILIES];
 }
 

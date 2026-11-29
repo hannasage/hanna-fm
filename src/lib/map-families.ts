@@ -1,7 +1,12 @@
-/** One genre family, as the family file names it. Only these three fields are read. */
+import { validateGenreFamilies } from "./genre-families";
+
+/** What the map needs of a genre family: the slug as its id, the label, and a color written `#rrggbb`. */
 export type Family = { id: string; name: string; color: string };
 
-/** The family file is not in the shape this site reads. The message names the fault and holds no file content beyond an id. */
+/** A family as `config/genre-families.json` holds it. The map uses the tags as the genres of the family. */
+export type FamilyConfig = Family & { tags: string[] };
+
+/** The family file is not in the shape the site reads. The message lists every problem the validator found. */
 export class FamilyConfigError extends Error {
   constructor(message: string) {
     super(message);
@@ -9,32 +14,21 @@ export class FamilyConfigError extends Error {
   }
 }
 
-const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+/** `#abc` and `#AABBCC` both become `#aabbcc`, so every reader sees one form. */
+function fullHex(color: string): string {
+  const lower = color.toLowerCase();
+  return lower.length === 4 ? `#${lower[1]}${lower[1]}${lower[2]}${lower[2]}${lower[3]}${lower[3]}` : lower;
 }
 
-/** Reads `{ families: [{ id, name, color }] }`. Other fields are ignored. Throws a FamilyConfigError on any fault. */
-export function parseFamilies(raw: unknown): Family[] {
-  if (!isRecord(raw) || !Array.isArray(raw.families)) {
-    throw new FamilyConfigError("The family file must be an object with a `families` list.");
-  }
-  if (raw.families.length === 0) throw new FamilyConfigError("The family file lists no families.");
-
-  const seen = new Set<string>();
-  return raw.families.map((entry, index): Family => {
-    if (!isRecord(entry)) throw new FamilyConfigError(`Family ${index + 1} is not an object.`);
-    const { id, name, color } = entry;
-    if (typeof id !== "string" || id.trim() === "") throw new FamilyConfigError(`Family ${index + 1} has no id.`);
-    if (typeof name !== "string" || name.trim() === "") throw new FamilyConfigError(`Family "${id}" has no name.`);
-    if (typeof color !== "string" || !HEX_COLOR.test(color)) {
-      throw new FamilyConfigError(`Family "${id}" needs a color written as #rrggbb.`);
-    }
-    if (seen.has(id)) throw new FamilyConfigError(`Family "${id}" appears twice.`);
-    seen.add(id);
-    return { id, name, color };
-  });
+/**
+ * Reads the family file. The file is checked by the same validator the owner's `config:check` script uses
+ * (`src/lib/genre-families.ts`), so the two cannot disagree. Throws a FamilyConfigError that lists every problem.
+ */
+export function parseFamilies(raw: unknown): FamilyConfig[] {
+  const problems = validateGenreFamilies(raw);
+  if (problems.length > 0) throw new FamilyConfigError(problems.join(" "));
+  const { families } = raw as { families: { slug: string; name: string; color: string; tags: string[] }[] };
+  return families.map(({ slug, name, color, tags }) => ({ id: slug, name, color: fullHex(color), tags: [...tags] }));
 }
 
 function channel(hex: string, start: number): number {
