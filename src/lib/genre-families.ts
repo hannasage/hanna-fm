@@ -7,12 +7,28 @@
  *   slug   a short id in lower case with single hyphens, such as `family-01`. Unique.
  *   name   the label people see. Not empty.
  *   color  a hex color: `#rgb` or `#rrggbb`.
- *   tags   a list of tag names. Each is stored normalized (see `normalizeTagName`) and sits in one family only.
+ *   tags   a list of tag names. Each is stored normalized (see `normalizeTagName`), is at most 100 characters,
+ *          and sits in one family only.
  */
 
-/** The same rule the ingest tool applies before a tag is stored: lower case, trimmed, runs of spaces collapsed. */
+/** The most characters a tag name may hold. The database refuses a longer one. */
+export const TAG_MAX_LENGTH = 100;
+
+/** A surrogate half with no partner, which no database text can hold. */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
+/**
+ * The same rule the ingest tool applies before a tag is stored: NUL characters and lone surrogates dropped, lower case,
+ * composed accents (Unicode NFC), every run of white space made one space, trimmed.
+ */
 export function normalizeTagName(name: string): string {
-  return name.toLowerCase().replace(/\s+/g, " ").trim();
+  return name
+    .replaceAll("\u0000", "")
+    .replace(LONE_SURROGATE, "")
+    .toLowerCase()
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -72,6 +88,9 @@ export function validateGenreFamilies(value: unknown): string[] {
       if (tag === "" || normalized === "") {
         problems.push(`${label}: tag ${position} is empty.`);
         return;
+      }
+      if (Array.from(tag).length > TAG_MAX_LENGTH) {
+        problems.push(`${label}: tag "${tag.slice(0, 20)}..." is longer than ${TAG_MAX_LENGTH} characters.`);
       }
       if (normalized !== tag) {
         problems.push(`${label}: tag "${tag}" is not normalized. Write it as "${normalized}".`);
